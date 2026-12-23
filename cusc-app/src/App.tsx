@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
 import {
-  CuscLogoIcon,
   ExcelBadgeIcon,
   FluentIcon,
   PowerPointBadgeIcon,
@@ -148,7 +147,18 @@ export const App: React.FC = () => {
       <header className={`cusc-titlebar theme-${currentModule}`}>
         <div className="cusc-qat">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, marginRight: 6 }}>
-            <CuscLogoIcon size={24} />
+            <img
+              src="/cusc-logo.png"
+              alt="CUSC"
+              style={{
+                height: 26,
+                width: 'auto',
+                objectFit: 'contain',
+                background: '#ffffff',
+                borderRadius: 4,
+                padding: '1px 4px',
+              }}
+            />
             <span style={{ fontWeight: 700, fontSize: 13.5, letterSpacing: '0.4px' }}>CUSC OFFICE</span>
           </span>
           {currentTab && (

@@ -123,18 +123,19 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
             { id: 'm-normal', label: 'Normal', icon: 'margins', command: 'setMargins', value: 'normal', large: true },
             { id: 'm-narrow', label: 'Narrow', icon: 'margins', command: 'setMargins', value: 'narrow', large: true },
             { id: 'm-wide', label: 'Wide', icon: 'margins', command: 'setMargins', value: 'wide', large: true },
-            { id: 'orient', label: 'Orientation', command: 'toggleOrientation' },
-            { id: 'col-1', label: '1 Col', icon: 'columns', command: 'setColumns', value: '1' },
-            { id: 'col-2', label: '2 Cols', icon: 'columns', command: 'setColumns', value: '2' },
-            { id: 'col-3', label: '3 Cols', icon: 'columns', command: 'setColumns', value: '3' },
+            { id: 'orient-port', label: lang === 'vi' ? 'Khổ Dọc' : 'Portrait', icon: 'page-break', command: 'setOrientation', value: 'portrait', large: true },
+            { id: 'orient-land', label: lang === 'vi' ? 'Khổ Ngang' : 'Landscape', icon: 'columns', command: 'setOrientation', value: 'landscape', large: true },
+            { id: 'col-1', label: '1 Col', icon: 'columns', command: 'setColumns', value: '1', large: true },
+            { id: 'col-2', label: '2 Cols', icon: 'columns', command: 'setColumns', value: '2', large: true },
+            { id: 'add-page', label: lang === 'vi' ? '+ Trang mới' : 'New Page', icon: 'plus', command: 'insertPageBreak', large: true },
           ],
         },
         {
           title: t('grp.paraLayout'),
           items: [
-            { id: 'l-outdent', label: 'Indent -', icon: 'indent-dec', command: 'outdent' },
-            { id: 'l-indent', label: 'Indent +', icon: 'indent-inc', command: 'indent' },
-            { id: 'l-space', label: 'Spacing', icon: 'line-spacing', command: 'cycleLineSpacing' },
+            { id: 'l-outdent', label: 'Indent -', icon: 'indent-dec', command: 'outdent', large: true },
+            { id: 'l-indent', label: 'Indent +', icon: 'indent-inc', command: 'indent', large: true },
+            { id: 'l-space', label: 'Spacing', icon: 'line-spacing', command: 'cycleLineSpacing', large: true },
           ],
         },
       ],
@@ -183,8 +184,10 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: t('grp.views'),
           items: [
-            { id: 'read-mode', label: t('cmd.readMode'), icon: 'book', command: 'toggleReadMode', large: true },
-            { id: 'print-layout', label: t('cmd.printLayout'), command: 'setPrintLayout' },
+            { id: 'print-layout', label: lang === 'vi' ? 'Ngắt trang' : 'Print Layout', icon: 'page-break', command: 'setViewMode', value: 'print', large: true },
+            { id: 'web-layout', label: lang === 'vi' ? 'Toàn trang' : 'Web Layout', icon: 'columns', command: 'setViewMode', value: 'web', large: true },
+            { id: 'outline-mode', label: 'Outline', icon: 'list-ul', command: 'setViewMode', value: 'outline', large: true },
+            { id: 'read-mode', label: t('cmd.readMode'), icon: 'book', command: 'setViewMode', value: 'read', large: true },
           ],
         },
         {
@@ -192,15 +195,16 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
           items: [
             { id: 'ruler', label: t('cmd.ruler'), icon: 'ruler', command: 'toggleRuler', large: true },
             { id: 'navpane', label: t('cmd.navPane'), icon: 'sidebar', command: 'toggleNavPane', large: true },
+            { id: 'guides', label: lang === 'vi' ? 'Lề layout' : 'Margins', icon: 'margins', command: 'togglePageGuides', large: true },
           ],
         },
         {
           title: t('grp.zoom'),
           items: [
-            { id: 'z75', label: '75%', command: 'zoom', value: '75' },
-            { id: 'z100', label: '100%', command: 'zoom', value: '100' },
-            { id: 'z125', label: '125%', command: 'zoom', value: '125' },
-            { id: 'z150', label: '150%', command: 'zoom', value: '150' },
+            { id: 'z75', label: '75%', icon: 'search', command: 'zoom', value: '75', large: true },
+            { id: 'z100', label: '100%', icon: 'search', command: 'zoom', value: '100', large: true },
+            { id: 'z125', label: '125%', icon: 'search', command: 'zoom', value: '125', large: true },
+            { id: 'z150', label: '150%', icon: 'search', command: 'zoom', value: '150', large: true },
           ],
         },
       ],
@@ -243,16 +247,35 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
           items: [
             { id: 'img-25', label: '25%', icon: 'image', command: 'imageResize', value: '25%', large: true },
             { id: 'img-50', label: '50%', icon: 'image', command: 'imageResize', value: '50%', large: true },
+            { id: 'img-75', label: '75%', icon: 'image', command: 'imageResize', value: '75%', large: true },
             { id: 'img-100', label: '100%', icon: 'image', command: 'imageResize', value: '100%', large: true },
           ],
         },
         {
-          title: lang === 'vi' ? 'Kiểu & Căn lề' : 'Style & Align',
+          title: lang === 'vi' ? 'Xoay & Lật' : 'Transform',
+          items: [
+            { id: 'img-rot', label: lang === 'vi' ? 'Xoay 90°' : 'Rotate 90°', icon: 'redo', command: 'imageRotate', large: true },
+            { id: 'img-flip', label: lang === 'vi' ? 'Lật ngang' : 'Flip H', icon: 'replace', command: 'imageFlip', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Căn lề & Wrap' : 'Align & Wrap',
           items: [
             { id: 'img-left', label: 'Left', icon: 'align-left', command: 'imageAlign', value: 'left', large: true },
             { id: 'img-center', label: 'Center', icon: 'align-center', command: 'imageAlign', value: 'center', large: true },
             { id: 'img-right', label: 'Right', icon: 'align-right', command: 'imageAlign', value: 'right', large: true },
+            { id: 'img-wrap-l', label: 'Wrap L', icon: 'indent-dec', command: 'imageWrap', value: 'left', large: true },
+            { id: 'img-wrap-r', label: 'Wrap R', icon: 'indent-inc', command: 'imageWrap', value: 'right', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Hiệu ứng & Xóa' : 'Effects & Actions',
+          items: [
             { id: 'img-border', label: 'Border', icon: 'table', command: 'imageToggleBorder', large: true },
+            { id: 'img-shadow', label: 'Shadow', icon: 'highlight', command: 'imageToggleShadow', large: true },
+            { id: 'img-round', label: 'Rounded', icon: 'margins', command: 'imageToggleRound', large: true },
+            { id: 'img-gray', label: 'Grayscale', icon: 'paintbrush', command: 'imageToggleGray', large: true },
+            { id: 'img-cap', label: 'Caption', icon: 'comment', command: 'insertCaption', large: true },
             { id: 'img-del', label: lang === 'vi' ? 'Xóa ảnh' : 'Delete', icon: 'eraser', command: 'imageDelete', large: true },
           ],
         },

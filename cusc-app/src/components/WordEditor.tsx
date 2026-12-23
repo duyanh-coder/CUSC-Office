@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
-import { Lang, WordContextType, WordPageSettings } from '../types';
+import { Lang, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
 
 export interface WordEditorHandle {
@@ -69,13 +69,16 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     columns: 1,
     showRuler: true,
     showNavPane: false,
-    showHeaderFooter: false,
-    readMode: false,
+    showHeaderFooter: true,
+    showPageGuides: true,
+    viewMode: 'print',
     zoom: 100,
   });
 
   const [lineSpacing, setLineSpacing] = useState(1.5);
   const [headings, setHeadings] = useState<HeadingNode[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [imgFloatPos, setImgFloatPos] = useState<{ x: number; y: number } | null>(null);
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
@@ -103,11 +106,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     const chars = text.length;
     const charsNoSpace = text.replace(/\s+/g, '').length;
     const paragraphs = trimmed ? trimmed.split(/\n+/).length : 0;
-    const pages = Math.max(1, Math.ceil(el.scrollHeight / 1050));
+    const pageUnitH = settings.orientation === 'portrait' ? 1050 : 740;
+    const pages = Math.max(1, Math.ceil(el.scrollHeight / pageUnitH));
 
     setWordStats({ pages, words, chars, charsNoSpace, paragraphs });
     onStatsChange(
-      `Page ${pages} | Words: ${words} | ${settings.orientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape'} | Zoom: ${settings.zoom}%`
+      `Page ${Math.min(currentPage, pages)} / ${pages} | Words: ${words} | ${settings.orientation === 'portrait' ? 'Portrait' : 'Landscape'} | ${settings.viewMode.toUpperCase()} | Zoom: ${settings.zoom}%`
     );
 
     const foundHeadings: HeadingNode[] = [];
@@ -122,7 +126,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
   useEffect(() => {
     refreshHeadingsAndStats();
-  }, [settings.zoom, settings.orientation]);
+  }, [settings.zoom, settings.orientation, settings.viewMode, currentPage]);
 
   const exportDocx = async () => {
     const el = editorRef.current;
@@ -274,17 +278,28 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         case 'toggleHeaderFooter':
           setSettings((s) => ({ ...s, showHeaderFooter: !s.showHeaderFooter }));
           return;
+        case 'togglePageGuides':
+          setSettings((s) => ({ ...s, showPageGuides: !s.showPageGuides }));
+          return;
+        case 'setViewMode':
+          if (value) setSettings((s) => ({ ...s, viewMode: value as WordViewMode }));
+          return;
         case 'toggleReadMode':
-          setSettings((s) => ({ ...s, readMode: !s.readMode }));
+          setSettings((s) => ({ ...s, viewMode: s.viewMode === 'read' ? 'print' : 'read' }));
           return;
         case 'setPrintLayout':
-          setSettings((s) => ({ ...s, readMode: false }));
+          setSettings((s) => ({ ...s, viewMode: 'print' }));
           return;
         case 'zoom':
           if (value) setSettings((s) => ({ ...s, zoom: Number(value) }));
           return;
         case 'setMargins':
           if (value) setSettings((s) => ({ ...s, margins: value as WordPageSettings['margins'] }));
+          return;
+        case 'setOrientation':
+          if (value === 'portrait' || value === 'landscape') {
+            setSettings((s) => ({ ...s, orientation: value }));
+          }
           return;
         case 'toggleOrientation':
           setSettings((s) => ({ ...s, orientation: s.orientation === 'portrait' ? 'landscape' : 'portrait' }));
@@ -518,10 +533,38 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             onDirty?.();
           }
           return;
+        case 'imageRotate':
+          if (activeImgRef.current) {
+            const cur = Number(activeImgRef.current.dataset.rot || '0');
+            const next = (cur + 90) % 360;
+            activeImgRef.current.dataset.rot = String(next);
+            const flip = activeImgRef.current.dataset.flip === '1' ? ' scaleX(-1)' : '';
+            activeImgRef.current.style.transform = `rotate(${next}deg)${flip}`;
+            onDirty?.();
+          }
+          return;
+        case 'imageFlip':
+          if (activeImgRef.current) {
+            const nextFlip = activeImgRef.current.dataset.flip === '1' ? '0' : '1';
+            activeImgRef.current.dataset.flip = nextFlip;
+            const rot = activeImgRef.current.dataset.rot || '0';
+            activeImgRef.current.style.transform = `rotate(${rot}deg)${nextFlip === '1' ? ' scaleX(-1)' : ''}`;
+            onDirty?.();
+          }
+          return;
         case 'imageAlign':
           if (activeImgRef.current && value) {
+            activeImgRef.current.style.float = 'none';
             activeImgRef.current.style.display = 'block';
             activeImgRef.current.style.margin = value === 'center' ? '8px auto' : value === 'right' ? '8px 0 8px auto' : '8px auto 8px 0';
+            onDirty?.();
+          }
+          return;
+        case 'imageWrap':
+          if (activeImgRef.current && value) {
+            activeImgRef.current.style.display = 'inline-block';
+            activeImgRef.current.style.float = value;
+            activeImgRef.current.style.margin = value === 'left' ? '4px 14px 8px 0' : '4px 0 8px 14px';
             onDirty?.();
           }
           return;
@@ -531,10 +574,29 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             onDirty?.();
           }
           return;
+        case 'imageToggleShadow':
+          if (activeImgRef.current) {
+            activeImgRef.current.style.boxShadow = activeImgRef.current.style.boxShadow ? '' : '0 6px 18px rgba(0,0,0,0.22)';
+            onDirty?.();
+          }
+          return;
+        case 'imageToggleRound':
+          if (activeImgRef.current) {
+            activeImgRef.current.style.borderRadius = activeImgRef.current.style.borderRadius === '14px' ? '4px' : '14px';
+            onDirty?.();
+          }
+          return;
+        case 'imageToggleGray':
+          if (activeImgRef.current) {
+            activeImgRef.current.style.filter = activeImgRef.current.style.filter ? '' : 'grayscale(100%)';
+            onDirty?.();
+          }
+          return;
         case 'imageDelete':
           if (activeImgRef.current) {
             activeImgRef.current.remove();
             activeImgRef.current = null;
+            setImgFloatPos(null);
             onContextChange?.('none');
             onDirty?.();
           }
@@ -606,6 +668,16 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   }));
 
   const pageWidth = settings.orientation === 'portrait' ? 794 : 1123;
+  const pageMinHeight = settings.orientation === 'portrait' ? 1123 : 794;
+  const isReadMode = settings.viewMode === 'read';
+  const scrollWrapRef = useRef<HTMLDivElement>(null);
+
+  const jumpToPage = (targetPage: number) => {
+    const p = Math.max(1, Math.min(wordStats.pages, targetPage));
+    setCurrentPage(p);
+    const unit = settings.orientation === 'portrait' ? 1050 : 740;
+    scrollWrapRef.current?.scrollTo({ top: (p - 1) * unit, behavior: 'smooth' });
+  };
 
   return (
     <div className="cusc-word-shell">
@@ -630,7 +702,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         }}
       />
 
-      {settings.showNavPane && !settings.readMode && (
+      {settings.showNavPane && !isReadMode && (
         <aside className="cusc-word-nav">
           <h4>{t('word.navTitle')}</h4>
           {headings.length === 0 ? (
@@ -687,23 +759,39 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           </div>
         )}
 
-        {settings.showRuler && !settings.readMode && (
+        {settings.showRuler && !isReadMode && settings.viewMode !== 'web' && (
           <div className="cusc-word-ruler">
-            <span>| 1 · 2 · 3 · 4 · 5 · 6 · 7 · 8 · 9 · 10 · 11 · 12 · 13 · 14 · 15 · 16 · 17 · 18 cm |</span>
+            <span>
+              {settings.orientation === 'portrait'
+                ? '| 1 · 2 · 3 · 4 · 5 · 6 · 7 · 8 · 9 · 10 · 11 · 12 · 13 · 14 · 15 · 16 · 17 · 18 cm |'
+                : '| 1 · 2 · 3 · 4 · 5 · 6 · 7 · 8 · 9 · 10 · 11 · 12 · 13 · 14 · 15 · 16 · 17 · 18 · 19 · 20 · 21 · 22 · 23 · 24 · 25 · 26 cm |'}
+            </span>
           </div>
         )}
 
-        <div className="cusc-word-scroll" style={{ background: settings.readMode ? '#2b2b2b' : undefined }}>
+        <div ref={scrollWrapRef} className="cusc-word-scroll" style={{ background: isReadMode ? '#2b2b2b' : undefined }}>
           <div
-            className="cusc-word-page-wrap"
+            className={`cusc-word-page-wrap ${settings.viewMode === 'web' ? 'view-web' : ''}`}
             style={{
-              width: pageWidth,
-              backgroundColor: settings.pageColor,
+              width: settings.viewMode === 'web' ? '100%' : pageWidth,
+              minHeight: settings.viewMode === 'print' ? pageMinHeight : undefined,
+              backgroundColor: isReadMode ? '#fdf8ee' : settings.pageColor,
               transform: `scale(${settings.zoom / 100})`,
               position: 'relative',
               border: showPageBorder ? '4px double #185abd' : undefined,
             }}
           >
+            {settings.showPageGuides && settings.viewMode === 'print' && (
+              <div
+                className="cusc-page-guides"
+                style={{
+                  top: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : 72,
+                  bottom: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : 72,
+                  left: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : settings.margins === 'wide' ? 120 : 76,
+                  right: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : settings.margins === 'wide' ? 120 : 76,
+                }}
+              />
+            )}
             {showWatermark && (
               <div
                 style={{
@@ -730,8 +818,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             )}
             <div
               ref={editorRef}
-              className="cusc-word-page"
-              contentEditable={!settings.readMode}
+              className={`cusc-word-page ${settings.viewMode === 'outline' ? 'view-outline' : ''}`}
+              contentEditable={!isReadMode}
               spellCheck={spellCheck}
               suppressContentEditableWarning
               onKeyUp={saveSelection}
@@ -746,6 +834,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 activeCellRef.current = cell;
                 activeImgRef.current = img;
                 activeShapeRef.current = shape;
+                if (img) {
+                  const r = img.getBoundingClientRect();
+                  setImgFloatPos({ x: Math.max(12, r.left), y: Math.max(60, r.top - 42) });
+                } else {
+                  setImgFloatPos(null);
+                }
                 if (cell) onContextChange?.('table');
                 else if (img) onContextChange?.('image');
                 else if (shape) onContextChange?.('shape');
@@ -777,14 +871,85 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               </p>
             </div>
             {settings.showHeaderFooter && (
-              <div className="cusc-word-hf footer" contentEditable suppressContentEditableWarning>
+              <div className="cusc-word-hf footer" contentEditable={!isReadMode} suppressContentEditableWarning>
                 <span>CUSC Software</span>
-                <span>Trang {wordStats.pages}</span>
+                <span>
+                  {lang === 'vi' ? `Trang ${Math.min(currentPage, wordStats.pages)} / ${wordStats.pages}` : `Page ${Math.min(currentPage, wordStats.pages)} of ${wordStats.pages}`}
+                </span>
               </div>
             )}
           </div>
         </div>
+
+        {/* Multi-page & View Mode Quick Bar */}
+        <div className="cusc-page-badge-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button className="cusc-btn compact" onClick={() => jumpToPage(currentPage - 1)}>◀</button>
+            <span>
+              <strong>{lang === 'vi' ? 'Trang' : 'Page'} {Math.min(currentPage, wordStats.pages)} / {wordStats.pages}</strong>
+            </span>
+            <button className="cusc-btn compact" onClick={() => jumpToPage(currentPage + 1)}>▶</button>
+            <button
+              className="cusc-btn compact"
+              onClick={() => {
+                editorRef.current?.focus();
+                document.execCommand('insertHTML', false, '<hr style="border:none;border-top:2px dashed #185abd;margin:24px 0;page-break-after:always;" /><p>Trang mới...</p>');
+                refreshHeadingsAndStats();
+              }}
+            >
+              + {lang === 'vi' ? 'Thêm trang' : 'New Page'}
+            </button>
+            <span style={{ color: '#888' }}>|</span>
+            <span>{settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khổ Dọc (Portrait)' : 'Portrait') : (lang === 'vi' ? 'Khổ Ngang (Landscape)' : 'Landscape')}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button className={`cusc-btn compact ${settings.viewMode === 'print' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'print' }))}>
+              {lang === 'vi' ? 'Ngắt trang' : 'Print Layout'}
+            </button>
+            <button className={`cusc-btn compact ${settings.viewMode === 'web' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'web' }))}>
+              Web
+            </button>
+            <button className={`cusc-btn compact ${settings.viewMode === 'outline' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'outline' }))}>
+              Outline
+            </button>
+            <button className={`cusc-btn compact ${settings.viewMode === 'read' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'read' }))}>
+              Reading
+            </button>
+          </div>
+        </div>
       </div>
+
+      {imgFloatPos && activeImgRef.current && (
+        <div className="cusc-img-floatbar" style={{ left: imgFloatPos.x, top: imgFloatPos.y }} onMouseDown={(e) => e.preventDefault()}>
+          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '25%'; }}>25%</button>
+          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '50%'; }}>50%</button>
+          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '100%'; }}>100%</button>
+          <button className="cusc-btn compact" onClick={() => {
+            if (activeImgRef.current) {
+              const next = (Number(activeImgRef.current.dataset.rot || '0') + 90) % 360;
+              activeImgRef.current.dataset.rot = String(next);
+              activeImgRef.current.style.transform = `rotate(${next}deg)`;
+            }
+          }}>↻ 90°</button>
+          <button className="cusc-btn compact" onClick={() => {
+            if (activeImgRef.current) {
+              activeImgRef.current.style.display = 'block';
+              activeImgRef.current.style.margin = '8px auto';
+            }
+          }}>Center</button>
+          <button className="cusc-btn compact" onClick={() => {
+            if (activeImgRef.current) {
+              activeImgRef.current.style.border = activeImgRef.current.style.border ? '' : '2px solid #185abd';
+            }
+          }}>Border</button>
+          <button className="cusc-btn compact" style={{ color: '#c43e1c' }} onClick={() => {
+            activeImgRef.current?.remove();
+            activeImgRef.current = null;
+            setImgFloatPos(null);
+            onContextChange?.('none');
+          }}>🗑</button>
+        </div>
+      )}
 
       {showWordCountModal && (
         <div className="cusc-modal-backdrop" onClick={() => setShowWordCountModal(false)}>

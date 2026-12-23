@@ -10,6 +10,8 @@ export interface DocumentTab {
   dirty?: boolean;
 }
 
+export type WordViewMode = 'print' | 'web' | 'outline' | 'read';
+
 export interface WordPageSettings {
   margins: 'normal' | 'narrow' | 'moderate' | 'wide';
   orientation: 'portrait' | 'landscape';
@@ -19,7 +21,8 @@ export interface WordPageSettings {
   showRuler: boolean;
   showNavPane: boolean;
   showHeaderFooter: boolean;
-  readMode: boolean;
+  showPageGuides: boolean;
+  viewMode: WordViewMode;
   zoom: number;
 }
 
