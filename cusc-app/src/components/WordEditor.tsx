@@ -62,6 +62,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [replaceText, setReplaceText] = useState('');
   const [showSymbolBar, setShowSymbolBar] = useState(false);
   const [showWordCountModal, setShowWordCountModal] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printRangeMode, setPrintRangeMode] = useState<'all' | 'custom'>('all');
+  const [printCustomRange, setPrintCustomRange] = useState('1-2');
+  const [printSize, setPrintSize] = useState<'A4' | 'Letter'>('A4');
+  const [printOrientation, setPrintOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  const [printMargins, setPrintMargins] = useState<'normal' | 'narrow' | 'wide'>('normal');
   const [showWatermark, setShowWatermark] = useState(false);
   const [showPageBorder, setShowPageBorder] = useState(false);
   const [spellCheck, setSpellCheck] = useState(true);
@@ -204,9 +210,25 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         case 'saveDocx':
           void exportDocx();
           return;
-        case 'exportPdf':
-          window.print();
+        case 'openPrintDialog':
+          refreshHeadingsAndStats();
+          setPrintOrientation(settings.orientation);
+          setPrintMargins(settings.margins === 'moderate' ? 'normal' : settings.margins);
+          setShowPrintModal(true);
           return;
+        case 'exportPdf': {
+          const prevTitle = document.title;
+          document.title = docTitle.replace(/\.docx$/i, '');
+          const styleEl = document.createElement('style');
+          styleEl.textContent = `@page { size: A4 ${settings.orientation}; margin: 16mm; }`;
+          document.head.appendChild(styleEl);
+          window.print();
+          setTimeout(() => {
+            styleEl.remove();
+            document.title = prevTitle;
+          }, 500);
+          return;
+        }
         case 'openFile':
           fileInputRef.current?.click();
           return;
@@ -759,6 +781,107 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             <div style={{ marginTop: 16, textAlign: 'right' }}>
               <button className="cusc-btn primary" onClick={() => setShowWordCountModal(false)}>
                 {t('word.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPrintModal && (
+        <div className="cusc-modal-backdrop" onClick={() => setShowPrintModal(false)}>
+          <div className="cusc-modal" style={{ width: 410 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 14px' }}>{lang === 'vi' ? 'Tùy chọn In (Print Settings)' : 'Print Settings'}</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Phạm vi trang:' : 'Pages:'}</span>
+                <select className="cusc-select" value={printRangeMode} onChange={(e) => setPrintRangeMode(e.target.value as 'all' | 'custom')}>
+                  <option value="all">{lang === 'vi' ? `Tất cả (${wordStats.pages} trang)` : `All Pages (${wordStats.pages})`}</option>
+                  <option value="custom">{lang === 'vi' ? 'Tùy chỉnh khoảng trang' : 'Custom Range'}</option>
+                </select>
+              </label>
+
+              {printRangeMode === 'custom' && (
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{lang === 'vi' ? 'Trang (VD: 1-2, 3):' : 'Page Range (e.g. 1-2):'}</span>
+                  <input
+                    style={{ border: '1px solid #cfcfcf', borderRadius: 4, padding: '4px 8px', width: 140 }}
+                    value={printCustomRange}
+                    onChange={(e) => setPrintCustomRange(e.target.value)}
+                  />
+                </label>
+              )}
+
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Khổ giấy:' : 'Paper Size:'}</span>
+                <select className="cusc-select" value={printSize} onChange={(e) => setPrintSize(e.target.value as 'A4' | 'Letter')}>
+                  <option value="A4">A4 (210 × 297 mm)</option>
+                  <option value="Letter">Letter (8.5 × 11 in)</option>
+                </select>
+              </label>
+
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Hướng giấy:' : 'Orientation:'}</span>
+                <select className="cusc-select" value={printOrientation} onChange={(e) => setPrintOrientation(e.target.value as 'portrait' | 'landscape')}>
+                  <option value="portrait">{lang === 'vi' ? 'Dọc (Portrait)' : 'Portrait'}</option>
+                  <option value="landscape">{lang === 'vi' ? 'Ngang (Landscape)' : 'Landscape'}</option>
+                </select>
+              </label>
+
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Lề giấy:' : 'Margins:'}</span>
+                <select className="cusc-select" value={printMargins} onChange={(e) => setPrintMargins(e.target.value as 'normal' | 'narrow' | 'wide')}>
+                  <option value="normal">Normal (18mm)</option>
+                  <option value="narrow">Narrow (8mm)</option>
+                  <option value="wide">Wide (28mm)</option>
+                </select>
+              </label>
+            </div>
+
+            <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="cusc-btn" onClick={() => setShowPrintModal(false)}>
+                {t('word.close')}
+              </button>
+              <button
+                className="cusc-btn primary"
+                onClick={() => {
+                  const marginCss = printMargins === 'narrow' ? '8mm' : printMargins === 'wide' ? '28mm' : '18mm';
+                  const styleEl = document.createElement('style');
+                  styleEl.textContent = `@page { size: ${printSize} ${printOrientation}; margin: ${marginCss}; }`;
+                  document.head.appendChild(styleEl);
+
+                  // If custom page range is specified, temporarily hide out-of-range block elements by estimated page height
+                  const hiddenEls: { el: HTMLElement; prevDisplay: string }[] = [];
+                  if (printRangeMode === 'custom' && editorRef.current) {
+                    const allowed = new Set<number>();
+                    printCustomRange.split(',').forEach((part) => {
+                      const seg = part.trim();
+                      if (seg.includes('-')) {
+                        const [a, b] = seg.split('-').map(Number);
+                        for (let p = Math.max(1, a); p <= Math.min(wordStats.pages, b); p++) allowed.add(p);
+                      } else {
+                        const n = Number(seg);
+                        if (n >= 1) allowed.add(n);
+                      }
+                    });
+                    Array.from(editorRef.current.children).forEach((child) => {
+                      const ce = child as HTMLElement;
+                      const pageNum = Math.floor(ce.offsetTop / 1050) + 1;
+                      if (!allowed.has(pageNum)) {
+                        hiddenEls.push({ el: ce, prevDisplay: ce.style.display });
+                        ce.style.display = 'none';
+                      }
+                    });
+                  }
+
+                  setShowPrintModal(false);
+                  setTimeout(() => {
+                    window.print();
+                    hiddenEls.forEach(({ el, prevDisplay }) => (el.style.display = prevDisplay));
+                    styleEl.remove();
+                  }, 120);
+                }}
+              >
+                {lang === 'vi' ? 'In ngay' : 'Print Now'}
               </button>
             </div>
           </div>

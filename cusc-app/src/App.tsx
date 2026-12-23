@@ -172,6 +172,13 @@ export const App: React.FC = () => {
               <button className="cusc-qat-btn" title="Redo" onClick={() => handleCommand('redo')}>
                 <FluentIcon name="redo" size={15} />
               </button>
+              <button
+                className="cusc-qat-btn"
+                title="Print (Ctrl+P)"
+                onClick={() => handleCommand(currentTab.module === 'word' ? 'openPrintDialog' : 'exportPdf')}
+              >
+                <FluentIcon name="print" size={15} />
+              </button>
               <button className="cusc-qat-btn" title="Export PDF" onClick={() => handleCommand('exportPdf')}>
                 <FluentIcon name="pdf" size={15} />
               </button>

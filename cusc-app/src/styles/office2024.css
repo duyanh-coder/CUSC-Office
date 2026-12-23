@@ -306,7 +306,10 @@ html, body, #root {
   align-items: stretch;
   gap: 6px;
   overflow-x: auto;
-  min-height: 70px;
+  overflow-y: hidden;
+  height: 76px;
+  min-height: 76px;
+  max-height: 76px;
 }
 
 .cusc-ribbon-group {
@@ -317,6 +320,7 @@ html, body, #root {
   padding-left: 2px;
   border-right: 1px solid #e5e5e5;
   flex-shrink: 0;
+  height: 100%;
 }
 
 .cusc-ribbon-group:last-child {
@@ -328,6 +332,7 @@ html, body, #root {
   flex-direction: column;
   gap: 3px;
   justify-content: center;
+  flex: 1;
 }
 
 .cusc-ribbon-row {
@@ -340,8 +345,8 @@ html, body, #root {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
-  max-width: 260px;
+  flex-wrap: nowrap;
+  flex: 1;
 }
 
 .cusc-ribbon-group-title {
@@ -1028,16 +1033,30 @@ html, body, #root {
 }
 
 @media print {
-  .cusc-titlebar, .cusc-doctabs, .cusc-ribbon, .cusc-statusbar, .cusc-word-nav, .cusc-word-subbar, .cusc-word-ruler, .cusc-ppt-thumbs, .cusc-ppt-notes, .cusc-formula-bar, .cusc-sheet-tabs {
-    display: none !important;
-  }
-  .cusc-workspace, .cusc-word-scroll {
+  html, body, #root, .cusc-shell, .cusc-workspace, .cusc-word-shell, .cusc-word-main, .cusc-word-scroll {
+    height: auto !important;
+    max-height: none !important;
+    width: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
-    overflow: visible !important;
+  }
+  .cusc-titlebar, .cusc-doctabs, .cusc-ribbon, .cusc-statusbar, .cusc-word-nav, .cusc-word-subbar, .cusc-word-ruler, .cusc-ppt-thumbs, .cusc-ppt-notes, .cusc-formula-bar, .cusc-sheet-tabs, .cusc-modal-backdrop {
+    display: none !important;
   }
   .cusc-word-page-wrap {
     box-shadow: none !important;
     transform: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    border: none !important;
+  }
+  .cusc-word-page {
+    min-height: auto !important;
+    height: auto !important;
+    overflow: visible !important;
   }
 }

@@ -225,10 +225,10 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: lang === 'vi' ? 'Định dạng ô' : 'Table Style',
           items: [
-            { id: 't-shade-blue', label: 'Header Blue', command: 'tableCellBg', value: '#dce8f8' },
-            { id: 't-shade-gray', label: 'Soft Gray', command: 'tableCellBg', value: '#f2f2f2' },
-            { id: 't-shade-clear', label: 'No Fill', command: 'tableCellBg', value: 'transparent' },
-            { id: 't-border-all', label: 'All Borders', icon: 'table', command: 'tableToggleBorders' },
+            { id: 't-shade-blue', label: 'Header Blue', icon: 'highlight', command: 'tableCellBg', value: '#dce8f8', large: true },
+            { id: 't-shade-gray', label: 'Soft Gray', icon: 'highlight', command: 'tableCellBg', value: '#f2f2f2', large: true },
+            { id: 't-shade-clear', label: 'No Fill', icon: 'eraser', command: 'tableCellBg', value: 'transparent', large: true },
+            { id: 't-border-all', label: 'Borders', icon: 'table', command: 'tableToggleBorders', large: true },
           ],
         },
       ],
@@ -249,10 +249,10 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: lang === 'vi' ? 'Kiểu & Căn lề' : 'Style & Align',
           items: [
-            { id: 'img-left', label: 'Left', icon: 'align-left', command: 'imageAlign', value: 'left' },
-            { id: 'img-center', label: 'Center', icon: 'align-center', command: 'imageAlign', value: 'center' },
-            { id: 'img-right', label: 'Right', icon: 'align-right', command: 'imageAlign', value: 'right' },
-            { id: 'img-border', label: 'Border', command: 'imageToggleBorder' },
+            { id: 'img-left', label: 'Left', icon: 'align-left', command: 'imageAlign', value: 'left', large: true },
+            { id: 'img-center', label: 'Center', icon: 'align-center', command: 'imageAlign', value: 'center', large: true },
+            { id: 'img-right', label: 'Right', icon: 'align-right', command: 'imageAlign', value: 'right', large: true },
+            { id: 'img-border', label: 'Border', icon: 'table', command: 'imageToggleBorder', large: true },
             { id: 'img-del', label: lang === 'vi' ? 'Xóa ảnh' : 'Delete', icon: 'eraser', command: 'imageDelete', large: true },
           ],
         },
@@ -266,9 +266,9 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: lang === 'vi' ? 'Màu nền & Xóa' : 'Shape Style',
           items: [
-            { id: 'sh-blue', label: 'Blue Fill', command: 'shapeFill', value: '#e8f1fb' },
-            { id: 'sh-green', label: 'Green Fill', command: 'shapeFill', value: '#e8f5e9' },
-            { id: 'sh-amber', label: 'Amber Fill', command: 'shapeFill', value: '#fff8e1' },
+            { id: 'sh-blue', label: 'Blue Fill', icon: 'highlight', command: 'shapeFill', value: '#e8f1fb', large: true },
+            { id: 'sh-green', label: 'Green Fill', icon: 'highlight', command: 'shapeFill', value: '#e8f5e9', large: true },
+            { id: 'sh-amber', label: 'Amber Fill', icon: 'highlight', command: 'shapeFill', value: '#fff8e1', large: true },
             { id: 'sh-del', label: lang === 'vi' ? 'Xóa khối' : 'Delete', icon: 'eraser', command: 'shapeDelete', large: true },
           ],
         },
@@ -554,6 +554,10 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
                   <button className="cusc-btn large primary" onClick={() => onCommand('saveDocx')} {...tip(t('cmd.saveDocx'), t('tip.saveDocx'))}>
                     <FluentIcon name="save" size={20} />
                     <span>{t('cmd.saveDocx')}</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('openPrintDialog')} {...tip(t('cmd.print'), t('tip.print'), 'Ctrl+P')}>
+                    <FluentIcon name="print" size={20} />
+                    <span>{t('cmd.print')}</span>
                   </button>
                   <button className="cusc-btn large" onClick={() => onCommand('exportPdf')} {...tip(t('cmd.exportPdf'), t('tip.exportPdf'))}>
                     <FluentIcon name="pdf" size={20} />
