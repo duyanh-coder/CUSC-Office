@@ -20,7 +20,7 @@ export const App: React.FC = () => {
     { id: 'doc-1', title: 'Document1.docx', module: 'word', dirty: false },
   ]);
   const [activeId, setActiveId] = useState<string>('home');
-  const [activeRibbonTab, setActiveRibbonTab] = useState('format');
+  const [activeRibbonTab, setActiveRibbonTab] = useState('home');
   const [wordContext, setWordContext] = useState<WordContextType>('none');
   const [selectionFormat, setSelectionFormat] = useState<SelectionFormatState>({
     fontName: 'Calibri',
@@ -79,7 +79,7 @@ export const App: React.FC = () => {
     const title = customTitle || `${prefix}${count}.${ext}`;
     setTabs((prev) => [...prev, { id, title, module: mod, dirty: false }]);
     setActiveId(id);
-    setActiveRibbonTab(mod === 'word' ? 'format' : 'home');
+    setActiveRibbonTab('home');
     return id;
   };
 
@@ -112,6 +112,14 @@ export const App: React.FC = () => {
     if (cmd === 'openNewWordTab') return void createDocTab('word');
     if (cmd === 'openNewExcelTab') return void createDocTab('excel');
     if (cmd === 'openNewPptTab') return void createDocTab('powerpoint');
+    if (cmd === 'closeCurrentTab' && currentTab) {
+      setTabs((prev) => {
+        const next = prev.filter((t) => t.id !== currentTab.id);
+        setActiveId(next.length > 0 ? next[next.length - 1].id : 'home');
+        return next;
+      });
+      return;
+    }
     if (!currentTab) return;
     if (currentTab.module === 'word') wordRefs.current[currentTab.id]?.execCommand(cmd, value);
     if (currentTab.module === 'excel') excelRefs.current[currentTab.id]?.execCommand(cmd, value);
@@ -260,7 +268,7 @@ export const App: React.FC = () => {
             className={`cusc-doctab ${activeId === tab.id ? 'active' : ''}`}
             onClick={() => {
               setActiveId(tab.id);
-              setActiveRibbonTab(tab.module === 'word' ? 'format' : 'home');
+              setActiveRibbonTab('home');
             }}
           >
             {tab.module === 'word' && <WordBadgeIcon size={14} />}

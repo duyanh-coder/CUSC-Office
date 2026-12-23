@@ -185,6 +185,41 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     setImgFloatPos({ x: Math.max(12, r.left), y: Math.max(60, r.top - 42) });
   };
 
+  const applyRealCrop = (inset: { top: number; right: number; bottom: number; left: number }) => {
+    const img = activeImgRef.current;
+    if (!img) return;
+    if (inset.top === 0 && inset.right === 0 && inset.bottom === 0 && inset.left === 0) return;
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    const sx = Math.round((natW * inset.left) / 100);
+    const sy = Math.round((natH * inset.top) / 100);
+    const sw = Math.max(10, Math.round((natW * (100 - inset.left - inset.right)) / 100));
+    const sh = Math.max(10, Math.round((natH * (100 - inset.top - inset.bottom)) / 100));
+    const curDisplayW = img.getBoundingClientRect().width;
+    const nextDisplayW = Math.max(30, Math.round((curDisplayW * (100 - inset.left - inset.right)) / 100));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = sw;
+    canvas.height = sh;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      try {
+        img.src = canvas.toDataURL('image/png');
+        img.style.clipPath = '';
+        img.style.width = `${nextDisplayW}px`;
+        setCropInset({ top: 0, right: 0, bottom: 0, left: 0 });
+        setTimeout(() => {
+          syncImgOverlay();
+          pushHistory();
+          onDirty?.();
+        }, 20);
+      } catch {
+        // Fallback if tainted canvas
+      }
+    }
+  };
+
   useEffect(() => {
     const scroller = scrollWrapRef.current;
     const onScrollOrResize = () => {
@@ -683,6 +718,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           }
           return;
         case 'imageToggleCrop':
+          if (showCropBar) applyRealCrop(cropInset);
           setShowCropBar((v) => !v);
           return;
         case 'imageToggleMixer':
@@ -1120,9 +1156,20 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               Reading
             </button>
             <span className="cusc-footer-sep" />
-            <button className="cusc-footer-pill" onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 15) }))}>−</button>
+            <div className="cusc-office-slider-wrap" style={{ width: 120, gap: 4 }}>
+              <button className="cusc-office-slider-step" style={{ fontSize: 13 }} onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 10) }))}>−</button>
+              <input
+                className="cusc-office-slider"
+                type="range"
+                min={50}
+                max={200}
+                step={5}
+                value={settings.zoom}
+                onChange={(e) => setSettings((s) => ({ ...s, zoom: Number(e.target.value) }))}
+              />
+              <button className="cusc-office-slider-step" style={{ fontSize: 13 }} onClick={() => setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 10) }))}>+</button>
+            </div>
             <span style={{ minWidth: 34, textAlign: 'center', fontWeight: 600 }}>{settings.zoom}%</span>
-            <button className="cusc-footer-pill" onClick={() => setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 15) }))}>+</button>
           </div>
         </div>
       </div>
@@ -1215,7 +1262,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) { activeImgRef.current.style.width = '25%'; syncImgOverlay(); } }}>25%</button>
           <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) { activeImgRef.current.style.width = '50%'; syncImgOverlay(); } }}>50%</button>
           <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) { activeImgRef.current.style.width = '100%'; syncImgOverlay(); } }}>100%</button>
-          <button className={`cusc-btn compact ${showCropBar ? 'active-fmt' : ''}`} onClick={() => setShowCropBar((v) => !v)}>✂ Crop</button>
+          <button className={`cusc-btn compact ${showCropBar ? 'active-fmt' : ''}`} onClick={() => {
+            if (showCropBar) applyRealCrop(cropInset);
+            setShowCropBar((v) => !v);
+          }}>{showCropBar ? '✓ Apply Crop' : '✂ Crop'}</button>
           <button className={`cusc-btn compact ${showMixer ? 'active-fmt' : ''}`} onClick={() => setShowMixer((v) => !v)}>🎛 Mixer</button>
           <button className="cusc-btn compact" onClick={() => {
             if (activeImgRef.current) {
@@ -1254,21 +1304,54 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 <span style={{ textTransform: 'capitalize' }}>{key === 'saturate' ? 'Saturation' : key}</span>
                 <span>{imgMixer[key] > 0 ? `+${imgMixer[key]}` : imgMixer[key]}</span>
               </div>
-              <input
-                type="range"
-                min={-100}
-                max={100}
-                step={1}
-                value={imgMixer[key]}
-                onChange={(e) => {
-                  const next = { ...imgMixer, [key]: Number(e.target.value) };
-                  setImgMixer(next);
-                  if (activeImgRef.current) {
-                    activeImgRef.current.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
-                  }
-                }}
-                onMouseUp={() => { pushHistory(); onDirty?.(); }}
-              />
+              <div className="cusc-office-slider-wrap">
+                <button
+                  type="button"
+                  className="cusc-office-slider-step"
+                  onClick={() => {
+                    const nextVal = Math.max(-100, imgMixer[key] - 5);
+                    const next = { ...imgMixer, [key]: nextVal };
+                    setImgMixer(next);
+                    if (activeImgRef.current) {
+                      activeImgRef.current.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
+                    }
+                    pushHistory();
+                  }}
+                >
+                  −
+                </button>
+                <input
+                  className="cusc-office-slider"
+                  type="range"
+                  min={-100}
+                  max={100}
+                  step={1}
+                  value={imgMixer[key]}
+                  onChange={(e) => {
+                    const next = { ...imgMixer, [key]: Number(e.target.value) };
+                    setImgMixer(next);
+                    if (activeImgRef.current) {
+                      activeImgRef.current.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
+                    }
+                  }}
+                  onMouseUp={() => { pushHistory(); onDirty?.(); }}
+                />
+                <button
+                  type="button"
+                  className="cusc-office-slider-step"
+                  onClick={() => {
+                    const nextVal = Math.min(100, imgMixer[key] + 5);
+                    const next = { ...imgMixer, [key]: nextVal };
+                    setImgMixer(next);
+                    if (activeImgRef.current) {
+                      activeImgRef.current.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
+                    }
+                    pushHistory();
+                  }}
+                >
+                  +
+                </button>
+              </div>
             </div>
           ))}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>

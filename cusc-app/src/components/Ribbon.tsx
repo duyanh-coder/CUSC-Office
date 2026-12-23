@@ -17,6 +17,7 @@ interface RibbonProps {
 function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, lang: Lang): RibbonTab[] {
   const base: RibbonTab[] = [
     { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
+    { id: 'home', label: t('tab.home'), groups: [] },
     {
       id: 'edit',
       label: lang === 'vi' ? 'Chỉnh sửa' : 'Edit',
@@ -374,11 +375,13 @@ export const Ribbon: React.FC<RibbonProps> = ({
 }) => {
   const t = createTranslator(lang);
   const [collapsed, setCollapsed] = useState(false);
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [fileMenuPos, setFileMenuPos] = useState({ x: 8, y: 104 });
   const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
   const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t) : buildPptTabs(t);
   const accent = module === 'word' ? '#185abd' : module === 'excel' ? '#107c41' : '#c43e1c';
-  const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs.find((tab) => tab.id === 'format') || tabs[1];
+  const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs.find((tab) => tab.id === 'home') || tabs[1];
 
   const tip = (title: string, desc?: string, shortcut?: string) => ({
     onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
@@ -404,11 +407,18 @@ export const Ribbon: React.FC<RibbonProps> = ({
           <button
             key={tab.id}
             className={`cusc-ribbon-tab ${tab.isFile ? 'file-tab' : ''} ${tab.id.startsWith('ctx-') ? 'contextual' : ''} ${activeTab === tab.id && !collapsed ? 'active' : ''}`}
-            onClick={() => {
+            onClick={(e) => {
+              if (tab.isFile) {
+                const r = e.currentTarget.getBoundingClientRect();
+                setFileMenuPos({ x: r.left, y: r.bottom + 2 });
+                setFileMenuOpen((v) => !v);
+                return;
+              }
+              setFileMenuOpen(false);
               onSelectTab(tab.id);
-              if (tab.id !== 'file' && collapsed) setCollapsed(false);
+              if (collapsed) setCollapsed(false);
             }}
-            onDoubleClick={() => tab.id !== 'file' && setCollapsed((c) => !c)}
+            onDoubleClick={() => !tab.isFile && setCollapsed((c) => !c)}
           >
             {tab.label}
           </button>
@@ -428,7 +438,158 @@ export const Ribbon: React.FC<RibbonProps> = ({
 
       {!collapsed && currentTab && (
         <div className="cusc-ribbon-body-wrap">
-          {module === 'word' && currentTab.id === 'format' ? (
+          {module === 'word' && currentTab.id === 'home' ? (
+            <div className="cusc-ribbon-body">
+              {/* Clipboard */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <button className="cusc-btn large" onClick={() => onCommand('paste')} {...tip(t('cmd.paste'), t('tip.paste'), 'Ctrl+V')}>
+                    <FluentIcon name="paste" size={20} />
+                    <span>{t('cmd.paste')}</span>
+                  </button>
+                  <div className="cusc-ribbon-rows">
+                    <button className="cusc-btn compact" onClick={() => onCommand('cut')} {...tip(t('cmd.cut'), t('tip.cut'), 'Ctrl+X')}>
+                      <FluentIcon name="cut" size={16} />
+                    </button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('copy')} {...tip(t('cmd.copy'), t('tip.copy'), 'Ctrl+C')}>
+                      <FluentIcon name="copy" size={16} />
+                    </button>
+                  </div>
+                  <button className="cusc-btn large" onClick={() => onCommand('formatPainter')} {...tip(t('cmd.painter'), t('tip.painter'))}>
+                    <FluentIcon name="paintbrush" size={20} />
+                    <span>{t('cmd.painter')}</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.clipboard')}</div>
+              </div>
+
+              {/* Font */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-rows">
+                  <div className="cusc-ribbon-row">
+                    <select
+                      className="cusc-select"
+                      style={{ minWidth: 120 }}
+                      value={selectionFormat.fontName}
+                      onChange={(e) => e.target.value && onCommand('fontName', e.target.value)}
+                    >
+                      <option value=""> </option>
+                      <option value="Calibri">Calibri</option>
+                      <option value="Segoe UI">Segoe UI</option>
+                      <option value="Times New Roman">Times New Roman</option>
+                      <option value="Arial">Arial</option>
+                      <option value="Georgia">Georgia</option>
+                      <option value="Consolas">Consolas</option>
+                    </select>
+                    <select
+                      className="cusc-select"
+                      style={{ minWidth: 48 }}
+                      value={selectionFormat.fontSize}
+                      onChange={(e) => e.target.value && onCommand('fontSize', e.target.value)}
+                    >
+                      <option value=""> </option>
+                      <option value="1">8</option>
+                      <option value="2">10</option>
+                      <option value="3">12</option>
+                      <option value="4">14</option>
+                      <option value="5">18</option>
+                      <option value="6">24</option>
+                      <option value="7">36</option>
+                    </select>
+                    <button className="cusc-btn compact" onClick={() => onCommand('growFont')} {...tip(t('cmd.grow'), t('tip.grow'))}>A+</button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('shrinkFont')} {...tip(t('cmd.shrink'), t('tip.shrink'))}>A-</button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleCase')} {...tip('Change Case', 'UPPERCASE / lowercase')}>Aa</button>
+                  </div>
+                  <div className="cusc-ribbon-row">
+                    <button className={`cusc-btn compact ${selectionFormat.bold ? 'active-fmt' : ''}`} onClick={() => onCommand('bold')} {...tip(t('cmd.bold'), t('tip.bold'), 'Ctrl+B')}><FluentIcon name="bold" size={16} /></button>
+                    <button className={`cusc-btn compact ${selectionFormat.italic ? 'active-fmt' : ''}`} onClick={() => onCommand('italic')} {...tip(t('cmd.italic'), t('tip.italic'), 'Ctrl+I')}><FluentIcon name="italic" size={16} /></button>
+                    <button className={`cusc-btn compact ${selectionFormat.underline ? 'active-fmt' : ''}`} onClick={() => onCommand('underline')} {...tip(t('cmd.underline'), t('tip.underline'), 'Ctrl+U')}><FluentIcon name="underline" size={16} /></button>
+                    <button className={`cusc-btn compact ${selectionFormat.strike ? 'active-fmt' : ''}`} onClick={() => onCommand('strikeThrough')} {...tip(t('cmd.strike'), t('tip.strike'))}><FluentIcon name="strike" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('superscript')} {...tip(t('cmd.sup'), t('tip.sup'))}><FluentIcon name="sup" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('subscript')} {...tip(t('cmd.sub'), t('tip.sub'))}><FluentIcon name="sub" size={16} /></button>
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color'}
+                      lang={lang}
+                      defaultColor="#1f1f1f"
+                      resetValue="#1f1f1f"
+                      resetLabel={lang === 'vi' ? 'Tự động (Automatic)' : 'Automatic'}
+                      icon={<span style={{ fontWeight: 700, fontSize: 13 }}>A</span>}
+                      onSelectColor={(c) => onCommand('foreColor', c)}
+                    />
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu nền chữ (Background Color)' : 'Background Color'}
+                      lang={lang}
+                      defaultColor="#fff59d"
+                      resetValue="transparent"
+                      resetLabel={lang === 'vi' ? 'Không tô nền (Hủy)' : 'No Color'}
+                      icon={<span style={{ fontWeight: 700, fontSize: 11, background: '#fff59d', padding: '0 2px', borderRadius: 2 }}>ab</span>}
+                      onSelectColor={(c) => onCommand('hiliteColor', c)}
+                    />
+                    <button className="cusc-btn compact" onClick={() => onCommand('removeFormat')} {...tip(t('cmd.clearFmt'), t('tip.clearFmt'))}><FluentIcon name="eraser" size={16} /></button>
+                  </div>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.font')}</div>
+              </div>
+
+              {/* Paragraph */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-rows">
+                  <div className="cusc-ribbon-row">
+                    <button className="cusc-btn compact" onClick={() => onCommand('insertUnorderedList')} {...tip(t('cmd.ul'), t('tip.ul'))}><FluentIcon name="list-ul" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('insertOrderedList')} {...tip(t('cmd.ol'), t('tip.ol'))}><FluentIcon name="list-ol" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('outdent')} {...tip(t('cmd.outdent'), t('tip.outdent'))}><FluentIcon name="indent-dec" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('indent')} {...tip(t('cmd.indent'), t('tip.indent'))}><FluentIcon name="indent-inc" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('cycleLineSpacing')} {...tip(t('cmd.lineSpacing'), t('tip.lineSpacing'))}><FluentIcon name="line-spacing" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleFormattingMarks')} {...tip('Show/Hide ¶', 'Toggle paragraph marks.')}>¶</button>
+                  </div>
+                  <div className="cusc-ribbon-row">
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyLeft')} {...tip(t('cmd.alignLeft'), t('tip.alignLeft'))}><FluentIcon name="align-left" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyCenter')} {...tip(t('cmd.alignCenter'), t('tip.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyRight')} {...tip(t('cmd.alignRight'), t('tip.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyFull')} {...tip(t('cmd.alignJustify'), t('tip.alignJustify'))}><FluentIcon name="align-justify" size={16} /></button>
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu nền đoạn (Paragraph Shading)' : 'Paragraph Shading'}
+                      lang={lang}
+                      defaultColor="#eaf3fc"
+                      resetValue="transparent"
+                      resetLabel={lang === 'vi' ? 'Không tô nền (Hủy)' : 'No Fill'}
+                      icon={<span style={{ fontSize: 13 }}>🎨</span>}
+                      onSelectColor={(c) => onCommand('paraShading', c)}
+                    />
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleParaBorder')} {...tip('Borders', 'Add paragraph border.')}><FluentIcon name="table" size={16} /></button>
+                  </div>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.paragraph')}</div>
+              </div>
+
+              {/* Styles */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-style-gallery">
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'P')}><span>Normal</span></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H1')}><strong style={{ fontSize: 13 }}>Heading 1</strong></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H2')}><strong style={{ fontSize: 12, color: '#185abd' }}>Heading 2</strong></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H3')}><em>Heading 3</em></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'BLOCKQUOTE')}><span>Quote</span></button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.styles')}</div>
+              </div>
+
+              {/* Editing */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <button className="cusc-btn large" onClick={() => onCommand('toggleFindReplace')} {...tip(t('cmd.find'), t('tip.find'), 'Ctrl+H')}>
+                    <FluentIcon name="search" size={20} />
+                    <span>{t('cmd.find')}</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('selectAll')} {...tip(t('cmd.selectAll'), t('tip.selectAll'), 'Ctrl+A')}>
+                    <FluentIcon name="book" size={20} />
+                    <span>{t('cmd.selectAll')}</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.editing')}</div>
+              </div>
+            </div>
+          ) : module === 'word' && currentTab.id === 'format' ? (
             <div className="cusc-ribbon-body">
               {/* Font (2-row cluster with Mixed-Font Blank state + Color Pickers) */}
               <div className="cusc-ribbon-group">
@@ -611,6 +772,49 @@ export const Ribbon: React.FC<RibbonProps> = ({
             ▲
           </button>
         </div>
+      )}
+
+      {fileMenuOpen && (
+        <>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 9840 }} onClick={() => setFileMenuOpen(false)} />
+          <div className="cusc-file-menu" style={{ left: fileMenuPos.x, top: fileMenuPos.y }}>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('openNewWordTab'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="plus" size={14} /> {lang === 'vi' ? 'Tạo mới (New)' : 'New'}</span>
+              <span className="cusc-file-menu-shortcut">Ctrl+N</span>
+            </button>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('openFile'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="open" size={14} /> {lang === 'vi' ? 'Mở tệp (Open...)' : 'Open...'}</span>
+              <span className="cusc-file-menu-shortcut">Ctrl+O</span>
+            </button>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onSelectTab('file'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="book" size={14} /> {lang === 'vi' ? 'Trang chủ CUSC Hub' : 'CUSC Office Home'}</span>
+            </button>
+            <div className="cusc-file-menu-sep" />
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand(module === 'word' ? 'saveDocx' : module === 'excel' ? 'saveXlsx' : 'savePptx'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="save" size={14} /> {lang === 'vi' ? 'Lưu (Save)' : 'Save'}</span>
+              <span className="cusc-file-menu-shortcut">Ctrl+S</span>
+            </button>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand(module === 'word' ? 'saveDocx' : module === 'excel' ? 'saveXlsx' : 'savePptx'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="save" size={14} /> {lang === 'vi' ? 'Lưu thành (Save As...)' : 'Save As...'}</span>
+              <span className="cusc-file-menu-shortcut">Ctrl+Shift+S</span>
+            </button>
+            <div className="cusc-file-menu-sep" />
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('exportPdf'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="pdf" size={14} /> {lang === 'vi' ? 'Xuất PDF (Export as PDF)' : 'Export as PDF...'}</span>
+            </button>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand(module === 'word' ? 'openPrintDialog' : 'exportPdf'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="print" size={14} /> {lang === 'vi' ? 'In (Print...)' : 'Print...'}</span>
+              <span className="cusc-file-menu-shortcut">Ctrl+P</span>
+            </button>
+            <div className="cusc-file-menu-sep" />
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('showWordCount'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="book" size={14} /> {lang === 'vi' ? 'Thông tin tài liệu (Properties)' : 'Properties...'}</span>
+            </button>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('closeCurrentTab'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="eraser" size={14} /> {lang === 'vi' ? 'Đóng tài liệu (Close)' : 'Close'}</span>
+            </button>
+          </div>
+        </>
       )}
 
       {hoveredItem && (
