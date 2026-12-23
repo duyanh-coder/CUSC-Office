@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppModule, DocumentTab, EditorModule, HealthStats, LocalFileInfo } from './types';
+import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo } from './types';
+import { createTranslator } from './i18n/translations';
 import {
   ExcelBadgeIcon,
   FluentIcon,
@@ -13,6 +14,8 @@ import { PowerPointEditor, PowerPointEditorHandle } from './components/PowerPoin
 import { BackstageHome } from './components/BackstageHome';
 
 export const App: React.FC = () => {
+  const [lang, setLang] = useState<Lang>('en');
+  const t = createTranslator(lang);
   const [tabs, setTabs] = useState<DocumentTab[]>([
     { id: 'doc-1', title: 'Document1.docx', module: 'word', dirty: false },
   ]);
@@ -171,16 +174,23 @@ export const App: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={handleQuickSearch}
-            placeholder="Search (Alt+Q): Find, Word Count, PDF..."
+            placeholder={t('app.searchPlaceholder')}
           />
         </div>
 
         <div className="cusc-app-switcher">
           <button
+            className="cusc-switch-pill"
+            title="Switch Language (English / Tiếng Việt)"
+            onClick={() => setLang((l) => (l === 'en' ? 'vi' : 'en'))}
+          >
+            🌐 {lang.toUpperCase()}
+          </button>
+          <button
             className={`cusc-switch-pill ${activeId === 'home' ? 'active' : ''}`}
             onClick={() => setActiveId('home')}
           >
-            CUSC Hub
+            {t('app.hub')}
           </button>
           <button className="cusc-switch-pill" onClick={() => createDocTab('word')}>
             <WordBadgeIcon size={15} /> + Word
@@ -200,7 +210,7 @@ export const App: React.FC = () => {
           className={`cusc-doctab ${activeId === 'home' ? 'active' : ''}`}
           onClick={() => setActiveId('home')}
         >
-          <span>🏠 CUSC Office Hub</span>
+          <span>🏠 {t('app.hub')}</span>
         </div>
         {tabs.map((tab) => (
           <div
@@ -218,19 +228,20 @@ export const App: React.FC = () => {
               {tab.title}
               {tab.dirty ? ' *' : ''}
             </span>
-            <button className="cusc-doctab-close" title="Đóng tab" onClick={(e) => closeTab(tab.id, e)}>
+            <button className="cusc-doctab-close" title="Close tab" onClick={(e) => closeTab(tab.id, e)}>
               ×
             </button>
           </div>
         ))}
-        <button className="cusc-doctab-add" title="Tạo tài liệu Word mới" onClick={() => createDocTab('word')}>
-          <FluentIcon name="plus" size={13} /> New Doc
+        <button className="cusc-doctab-add" title={t('app.newDoc')} onClick={() => createDocTab('word')}>
+          <FluentIcon name="plus" size={13} /> {t('app.newDoc')}
         </button>
       </div>
 
       {currentTab && (
         <Ribbon
           module={currentTab.module}
+          lang={lang}
           activeTab={activeRibbonTab}
           onSelectTab={handleRibbonSelect}
           onCommand={handleCommand}
@@ -240,6 +251,7 @@ export const App: React.FC = () => {
       <main className="cusc-workspace">
         {activeId === 'home' && (
           <BackstageHome
+            lang={lang}
             health={health}
             recentFiles={recentFiles}
             onCreateDoc={(mod) => createDocTab(mod)}
@@ -264,6 +276,7 @@ export const App: React.FC = () => {
                   wordRefs.current[tab.id] = el;
                 }}
                 docTitle={tab.title}
+                lang={lang}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
                 onDirty={() => markDirty(tab.id)}
               />

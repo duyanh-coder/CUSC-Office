@@ -1,356 +1,362 @@
-import React from 'react';
-import { EditorModule, RibbonTab } from '../types';
+import React, { useState } from 'react';
+import { EditorModule, Lang, RibbonGroupItem, RibbonTab } from '../types';
 import { FluentIcon } from '../icons/Office2024Icons';
+import { createTranslator } from '../i18n/translations';
 
 interface RibbonProps {
   module: EditorModule;
+  lang: Lang;
   activeTab: string;
   onSelectTab: (tabId: string) => void;
   onCommand: (cmd: string, value?: string) => void;
 }
 
-const WORD_TABS: RibbonTab[] = [
-  { id: 'file', label: 'File', isFile: true, groups: [] },
-  {
-    id: 'home',
-    label: 'Home',
-    groups: [
-      {
-        title: 'Clipboard',
-        items: [
-          { id: 'paste', label: 'Paste', icon: 'paste', command: 'paste' },
-          { id: 'cut', label: '', icon: 'cut', command: 'cut', compact: true, shortcut: 'Ctrl+X' },
-          { id: 'copy', label: '', icon: 'copy', command: 'copy', compact: true, shortcut: 'Ctrl+C' },
-          { id: 'painter', label: 'Format', icon: 'paintbrush', command: 'formatPainter' },
-        ],
-      },
-      {
-        title: 'Font',
-        items: [
-          { id: 'bold', label: '', icon: 'bold', command: 'bold', compact: true, shortcut: 'Ctrl+B' },
-          { id: 'italic', label: '', icon: 'italic', command: 'italic', compact: true, shortcut: 'Ctrl+I' },
-          { id: 'underline', label: '', icon: 'underline', command: 'underline', compact: true, shortcut: 'Ctrl+U' },
-          { id: 'strike', label: '', icon: 'strike', command: 'strikeThrough', compact: true },
-          { id: 'sub', label: '', icon: 'sub', command: 'subscript', compact: true },
-          { id: 'sup', label: '', icon: 'sup', command: 'superscript', compact: true },
-          { id: 'grow', label: 'A+', command: 'growFont' },
-          { id: 'shrink', label: 'A-', command: 'shrinkFont' },
-          { id: 'clear-fmt', label: '', icon: 'eraser', command: 'removeFormat', compact: true },
-        ],
-      },
-      {
-        title: 'Paragraph',
-        items: [
-          { id: 'ul', label: '', icon: 'list-ul', command: 'insertUnorderedList', compact: true },
-          { id: 'ol', label: '', icon: 'list-ol', command: 'insertOrderedList', compact: true },
-          { id: 'outdent', label: '', icon: 'indent-dec', command: 'outdent', compact: true },
-          { id: 'indent', label: '', icon: 'indent-inc', command: 'indent', compact: true },
-          { id: 'left', label: '', icon: 'align-left', command: 'justifyLeft', compact: true },
-          { id: 'center', label: '', icon: 'align-center', command: 'justifyCenter', compact: true },
-          { id: 'right', label: '', icon: 'align-right', command: 'justifyRight', compact: true },
-          { id: 'justify', label: '', icon: 'align-justify', command: 'justifyFull', compact: true },
-          { id: 'ls', label: '1.5×', icon: 'line-spacing', command: 'cycleLineSpacing' },
-        ],
-      },
-      {
-        title: 'Styles',
-        items: [
-          { id: 'normal', label: 'Normal', command: 'formatBlock', value: 'P' },
-          { id: 'h1', label: 'Heading 1', command: 'formatBlock', value: 'H1' },
-          { id: 'h2', label: 'Heading 2', command: 'formatBlock', value: 'H2' },
-          { id: 'h3', label: 'Heading 3', command: 'formatBlock', value: 'H3' },
-          { id: 'quote', label: 'Quote', command: 'formatBlock', value: 'BLOCKQUOTE' },
-        ],
-      },
-      {
-        title: 'Editing',
-        items: [
-          { id: 'find', label: 'Find & Replace', icon: 'search', command: 'toggleFindReplace', shortcut: 'Ctrl+H' },
-          { id: 'selectAll', label: 'Select All', command: 'selectAll', shortcut: 'Ctrl+A' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'insert',
-    label: 'Insert',
-    groups: [
-      {
-        title: 'Pages',
-        items: [
-          { id: 'cover', label: 'Cover Page', icon: 'book', command: 'insertCoverPage' },
-          { id: 'page-break', label: 'Page Break', icon: 'page-break', command: 'insertPageBreak' },
-        ],
-      },
-      {
-        title: 'Tables',
-        items: [
-          { id: 'table-3x3', label: 'Table 3×3', icon: 'table', command: 'insertTable', value: '3x3' },
-          { id: 'table-5x4', label: 'Table 5×4', icon: 'table', command: 'insertTable', value: '5x4' },
-        ],
-      },
-      {
-        title: 'Illustrations & Links',
-        items: [
-          { id: 'picture', label: 'Pictures', icon: 'image', command: 'insertImage' },
-          { id: 'link', label: 'Link', icon: 'link', command: 'insertLink' },
-          { id: 'callout', label: 'Text Box', icon: 'comment', command: 'insertTextBox' },
-        ],
-      },
-      {
-        title: 'Header & Footer',
-        items: [
-          { id: 'hf', label: 'Header / Footer', icon: 'header-footer', command: 'toggleHeaderFooter' },
-        ],
-      },
-      {
-        title: 'Text & Symbols',
-        items: [
-          { id: 'date', label: 'Date & Time', icon: 'plus', command: 'insertDateTime' },
-          { id: 'sym-copy', label: '© ® ™ ₫', icon: 'omega', command: 'toggleSymbolBar' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'draw',
-    label: 'Draw',
-    groups: [
-      {
-        title: 'Highlighter Pens',
-        items: [
-          { id: 'hl-yellow', label: 'Yellow', icon: 'highlight', command: 'hiliteColor', value: '#fff59d' },
-          { id: 'hl-green', label: 'Green', icon: 'highlight', command: 'hiliteColor', value: '#c8e6c9' },
-          { id: 'hl-cyan', label: 'Cyan', icon: 'highlight', command: 'hiliteColor', value: '#b2ebf2' },
-          { id: 'hl-clear', label: 'No Color', icon: 'eraser', command: 'hiliteColor', value: 'transparent' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'design',
-    label: 'Design',
-    groups: [
-      {
-        title: 'Document Formatting',
-        items: [
-          { id: 'theme-office', label: 'Office 2024', command: 'applyDocTheme', value: 'office' },
-          { id: 'theme-modern', label: 'Modern Serif', command: 'applyDocTheme', value: 'serif' },
-          { id: 'clear', label: 'Clear Formatting', icon: 'eraser', command: 'removeFormat' },
-        ],
-      },
-      {
-        title: 'Page Background',
-        items: [
-          { id: 'pg-white', label: 'White', command: 'setPageColor', value: '#ffffff' },
-          { id: 'pg-cream', label: 'Warm Paper', command: 'setPageColor', value: '#fdf8ee' },
-          { id: 'pg-ice', label: 'Soft Blue', command: 'setPageColor', value: '#f4f8fd' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'layout',
-    label: 'Layout',
-    groups: [
-      {
-        title: 'Page Setup',
-        items: [
-          { id: 'm-normal', label: 'Normal Margins', icon: 'margins', command: 'setMargins', value: 'normal' },
-          { id: 'm-narrow', label: 'Narrow', icon: 'margins', command: 'setMargins', value: 'narrow' },
-          { id: 'm-wide', label: 'Wide', icon: 'margins', command: 'setMargins', value: 'wide' },
-          { id: 'orient', label: 'Portrait / Landscape', command: 'toggleOrientation' },
-          { id: 'col-1', label: '1 Col', icon: 'columns', command: 'setColumns', value: '1' },
-          { id: 'col-2', label: '2 Cols', icon: 'columns', command: 'setColumns', value: '2' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'references',
-    label: 'References',
-    groups: [
-      {
-        title: 'Table of Contents',
-        items: [
-          { id: 'toc', label: 'Insert Table of Contents', icon: 'book', command: 'insertTOC', primary: true },
-        ],
-      },
-      {
-        title: 'Footnotes',
-        items: [
-          { id: 'fn', label: 'Insert Footnote', icon: 'plus', command: 'insertFootnote' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'review',
-    label: 'Review',
-    groups: [
-      {
-        title: 'Proofing & Speech',
-        items: [
-          { id: 'wordcount', label: 'Word Count', icon: 'book', command: 'showWordCount' },
-          { id: 'readaloud', label: 'Read Aloud', icon: 'speaker', command: 'readAloud' },
-        ],
-      },
-      {
-        title: 'Comments',
-        items: [
-          { id: 'add-comment', label: 'New Comment', icon: 'comment', command: 'insertComment' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'view',
-    label: 'View',
-    groups: [
-      {
-        title: 'Views',
-        items: [
-          { id: 'read-mode', label: 'Read Mode', icon: 'book', command: 'toggleReadMode' },
-          { id: 'print-layout', label: 'Print Layout', command: 'setPrintLayout' },
-        ],
-      },
-      {
-        title: 'Show',
-        items: [
-          { id: 'ruler', label: 'Ruler', icon: 'ruler', command: 'toggleRuler' },
-          { id: 'navpane', label: 'Navigation Pane', icon: 'sidebar', command: 'toggleNavPane' },
-        ],
-      },
-      {
-        title: 'Zoom',
-        items: [
-          { id: 'z75', label: '75%', command: 'zoom', value: '75' },
-          { id: 'z100', label: '100%', command: 'zoom', value: '100' },
-          { id: 'z125', label: '125%', command: 'zoom', value: '125' },
-        ],
-      },
-      {
-        title: 'Export',
-        items: [
-          { id: 'save-docx', label: 'Save .docx', icon: 'save', command: 'saveDocx', primary: true },
-          { id: 'export-pdf', label: 'Export PDF', icon: 'pdf', command: 'exportPdf' },
-        ],
-      },
-    ],
-  },
-];
+function buildWordTabs(t: (k: string) => string): RibbonTab[] {
+  return [
+    { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
+    {
+      id: 'home',
+      label: t('tab.home'),
+      groups: [
+        {
+          title: t('grp.clipboard'),
+          items: [
+            { id: 'paste', label: t('cmd.paste'), icon: 'paste', command: 'paste', large: true, shortcut: 'Ctrl+V', tooltipTitle: t('cmd.paste'), tooltipDesc: t('tip.paste') },
+            { id: 'cut', label: '', icon: 'cut', command: 'cut', compact: true, shortcut: 'Ctrl+X', tooltipTitle: t('cmd.cut'), tooltipDesc: t('tip.cut') },
+            { id: 'copy', label: '', icon: 'copy', command: 'copy', compact: true, shortcut: 'Ctrl+C', tooltipTitle: t('cmd.copy'), tooltipDesc: t('tip.copy') },
+            { id: 'painter', label: t('cmd.painter'), icon: 'paintbrush', command: 'formatPainter', large: true, tooltipTitle: t('cmd.painter'), tooltipDesc: t('tip.painter') },
+          ],
+        },
+        {
+          title: t('grp.font'),
+          items: [
+            { id: 'bold', label: '', icon: 'bold', command: 'bold', compact: true, shortcut: 'Ctrl+B', tooltipTitle: t('cmd.bold'), tooltipDesc: t('tip.bold') },
+            { id: 'italic', label: '', icon: 'italic', command: 'italic', compact: true, shortcut: 'Ctrl+I', tooltipTitle: t('cmd.italic'), tooltipDesc: t('tip.italic') },
+            { id: 'underline', label: '', icon: 'underline', command: 'underline', compact: true, shortcut: 'Ctrl+U', tooltipTitle: t('cmd.underline'), tooltipDesc: t('tip.underline') },
+            { id: 'strike', label: '', icon: 'strike', command: 'strikeThrough', compact: true, tooltipTitle: t('cmd.strike'), tooltipDesc: t('tip.strike') },
+            { id: 'sub', label: '', icon: 'sub', command: 'subscript', compact: true, tooltipTitle: t('cmd.sub'), tooltipDesc: t('tip.sub') },
+            { id: 'sup', label: '', icon: 'sup', command: 'superscript', compact: true, tooltipTitle: t('cmd.sup'), tooltipDesc: t('tip.sup') },
+            { id: 'grow', label: 'A+', command: 'growFont', tooltipTitle: t('cmd.grow'), tooltipDesc: t('tip.grow') },
+            { id: 'shrink', label: 'A-', command: 'shrinkFont', tooltipTitle: t('cmd.shrink'), tooltipDesc: t('tip.shrink') },
+            { id: 'clear-fmt', label: '', icon: 'eraser', command: 'removeFormat', compact: true, tooltipTitle: t('cmd.clearFmt'), tooltipDesc: t('tip.clearFmt') },
+          ],
+        },
+        {
+          title: t('grp.paragraph'),
+          items: [
+            { id: 'ul', label: '', icon: 'list-ul', command: 'insertUnorderedList', compact: true, tooltipTitle: t('cmd.ul'), tooltipDesc: t('tip.ul') },
+            { id: 'ol', label: '', icon: 'list-ol', command: 'insertOrderedList', compact: true, tooltipTitle: t('cmd.ol'), tooltipDesc: t('tip.ol') },
+            { id: 'outdent', label: '', icon: 'indent-dec', command: 'outdent', compact: true, tooltipTitle: t('cmd.outdent'), tooltipDesc: t('tip.outdent') },
+            { id: 'indent', label: '', icon: 'indent-inc', command: 'indent', compact: true, tooltipTitle: t('cmd.indent'), tooltipDesc: t('tip.indent') },
+            { id: 'left', label: '', icon: 'align-left', command: 'justifyLeft', compact: true, tooltipTitle: t('cmd.alignLeft'), tooltipDesc: t('tip.alignLeft') },
+            { id: 'center', label: '', icon: 'align-center', command: 'justifyCenter', compact: true, tooltipTitle: t('cmd.alignCenter'), tooltipDesc: t('tip.alignCenter') },
+            { id: 'right', label: '', icon: 'align-right', command: 'justifyRight', compact: true, tooltipTitle: t('cmd.alignRight'), tooltipDesc: t('tip.alignRight') },
+            { id: 'justify', label: '', icon: 'align-justify', command: 'justifyFull', compact: true, tooltipTitle: t('cmd.alignJustify'), tooltipDesc: t('tip.alignJustify') },
+            { id: 'ls', label: '1.5×', icon: 'line-spacing', command: 'cycleLineSpacing', tooltipTitle: t('cmd.lineSpacing'), tooltipDesc: t('tip.lineSpacing') },
+          ],
+        },
+        {
+          title: t('grp.styles'),
+          items: [
+            { id: 'normal', label: 'Normal', command: 'formatBlock', value: 'P', tooltipTitle: 'Normal', tooltipDesc: 'Standard body paragraph style.' },
+            { id: 'h1', label: 'Heading 1', command: 'formatBlock', value: 'H1', tooltipTitle: 'Heading 1', tooltipDesc: 'Main section heading (indexed in TOC & Navigation).' },
+            { id: 'h2', label: 'Heading 2', command: 'formatBlock', value: 'H2', tooltipTitle: 'Heading 2', tooltipDesc: 'Sub-section heading.' },
+            { id: 'h3', label: 'Heading 3', command: 'formatBlock', value: 'H3', tooltipTitle: 'Heading 3', tooltipDesc: 'Minor heading.' },
+            { id: 'quote', label: 'Quote', command: 'formatBlock', value: 'BLOCKQUOTE', tooltipTitle: 'Quote', tooltipDesc: 'Highlighted block quote style.' },
+          ],
+        },
+        {
+          title: t('grp.editing'),
+          items: [
+            { id: 'find', label: t('cmd.find'), icon: 'search', command: 'toggleFindReplace', large: true, shortcut: 'Ctrl+H', tooltipTitle: t('cmd.find'), tooltipDesc: t('tip.find') },
+            { id: 'selectAll', label: t('cmd.selectAll'), command: 'selectAll', shortcut: 'Ctrl+A', tooltipTitle: t('cmd.selectAll'), tooltipDesc: t('tip.selectAll') },
+          ],
+        },
+        {
+          title: t('grp.export'),
+          items: [
+            { id: 'open-docx', label: t('cmd.openDocx'), icon: 'open', command: 'openFile', large: true, tooltipTitle: t('cmd.openDocx'), tooltipDesc: t('tip.openDocx') },
+            { id: 'save-docx', label: t('cmd.saveDocx'), icon: 'save', command: 'saveDocx', large: true, primary: true, tooltipTitle: t('cmd.saveDocx'), tooltipDesc: t('tip.saveDocx') },
+            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true, tooltipTitle: t('cmd.exportPdf'), tooltipDesc: t('tip.exportPdf') },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'insert',
+      label: t('tab.insert'),
+      groups: [
+        {
+          title: t('grp.pages'),
+          items: [
+            { id: 'cover', label: t('cmd.cover'), icon: 'book', command: 'insertCoverPage', large: true, tooltipTitle: t('cmd.cover'), tooltipDesc: t('tip.cover') },
+            { id: 'page-break', label: t('cmd.pageBreak'), icon: 'page-break', command: 'insertPageBreak', large: true, tooltipTitle: t('cmd.pageBreak'), tooltipDesc: t('tip.pageBreak') },
+          ],
+        },
+        {
+          title: t('grp.tables'),
+          items: [
+            { id: 'table-3x3', label: t('cmd.table3'), icon: 'table', command: 'insertTable', value: '3x3', large: true, tooltipTitle: t('cmd.table3'), tooltipDesc: t('tip.table3') },
+            { id: 'table-5x4', label: t('cmd.table5'), icon: 'table', command: 'insertTable', value: '5x4', large: true, tooltipTitle: t('cmd.table5'), tooltipDesc: t('tip.table5') },
+          ],
+        },
+        {
+          title: t('grp.illustrations'),
+          items: [
+            { id: 'picture', label: t('cmd.picture'), icon: 'image', command: 'insertImage', large: true, tooltipTitle: t('cmd.picture'), tooltipDesc: t('tip.picture') },
+            { id: 'link', label: t('cmd.link'), icon: 'link', command: 'insertLink', large: true, tooltipTitle: t('cmd.link'), tooltipDesc: t('tip.link') },
+            { id: 'callout', label: t('cmd.textBox'), icon: 'comment', command: 'insertTextBox', large: true, tooltipTitle: t('cmd.textBox'), tooltipDesc: t('tip.textBox') },
+          ],
+        },
+        {
+          title: t('grp.hf'),
+          items: [
+            { id: 'hf', label: t('cmd.hf'), icon: 'header-footer', command: 'toggleHeaderFooter', large: true, tooltipTitle: t('cmd.hf'), tooltipDesc: t('tip.hf') },
+          ],
+        },
+        {
+          title: t('grp.symbols'),
+          items: [
+            { id: 'date', label: t('cmd.date'), icon: 'plus', command: 'insertDateTime', large: true, tooltipTitle: t('cmd.date'), tooltipDesc: t('tip.date') },
+            { id: 'sym-copy', label: t('cmd.symbol'), icon: 'omega', command: 'toggleSymbolBar', large: true, tooltipTitle: t('cmd.symbol'), tooltipDesc: t('tip.symbol') },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'draw',
+      label: t('tab.draw'),
+      groups: [
+        {
+          title: t('grp.pens'),
+          items: [
+            { id: 'hl-yellow', label: 'Yellow', icon: 'highlight', command: 'hiliteColor', value: '#fff59d', large: true, tooltipTitle: 'Yellow Highlighter', tooltipDesc: 'Highlight selected text in yellow.' },
+            { id: 'hl-green', label: 'Green', icon: 'highlight', command: 'hiliteColor', value: '#c8e6c9', large: true, tooltipTitle: 'Green Highlighter', tooltipDesc: 'Highlight selected text in green.' },
+            { id: 'hl-cyan', label: 'Cyan', icon: 'highlight', command: 'hiliteColor', value: '#b2ebf2', large: true, tooltipTitle: 'Cyan Highlighter', tooltipDesc: 'Highlight selected text in cyan.' },
+            { id: 'hl-clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'hiliteColor', value: 'transparent', large: true, tooltipTitle: t('cmd.clearFmt'), tooltipDesc: 'Remove highlight color.' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'design',
+      label: t('tab.design'),
+      groups: [
+        {
+          title: t('grp.docFormat'),
+          items: [
+            { id: 'theme-office', label: 'Office 2024', command: 'applyDocTheme', value: 'office', tooltipTitle: 'Office 2024 Font', tooltipDesc: 'Apply Calibri / Segoe UI modern font family.' },
+            { id: 'theme-modern', label: 'Modern Serif', command: 'applyDocTheme', value: 'serif', tooltipTitle: 'Modern Serif', tooltipDesc: 'Apply Georgia / Times New Roman editorial font.' },
+            { id: 'clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'removeFormat', tooltipTitle: t('cmd.clearFmt'), tooltipDesc: t('tip.clearFmt') },
+          ],
+        },
+        {
+          title: t('grp.pageBg'),
+          items: [
+            { id: 'pg-white', label: 'White', command: 'setPageColor', value: '#ffffff', tooltipTitle: 'White Page', tooltipDesc: 'Default clean white paper.' },
+            { id: 'pg-cream', label: 'Warm Paper', command: 'setPageColor', value: '#fdf8ee', tooltipTitle: 'Warm Paper', tooltipDesc: 'Eye-comfort warm paper background.' },
+            { id: 'pg-ice', label: 'Soft Blue', command: 'setPageColor', value: '#f4f8fd', tooltipTitle: 'Soft Blue', tooltipDesc: 'Light blue tinted paper.' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'layout',
+      label: t('tab.layout'),
+      groups: [
+        {
+          title: t('grp.pageSetup'),
+          items: [
+            { id: 'm-normal', label: 'Normal', icon: 'margins', command: 'setMargins', value: 'normal', large: true, tooltipTitle: 'Normal Margins', tooltipDesc: 'Standard 2.54cm page margins.' },
+            { id: 'm-narrow', label: 'Narrow', icon: 'margins', command: 'setMargins', value: 'narrow', large: true, tooltipTitle: 'Narrow Margins', tooltipDesc: 'Narrow margins for more content per page.' },
+            { id: 'm-wide', label: 'Wide', icon: 'margins', command: 'setMargins', value: 'wide', large: true, tooltipTitle: 'Wide Margins', tooltipDesc: 'Wide margins for editorial layout.' },
+            { id: 'orient', label: 'Orientation', command: 'toggleOrientation', tooltipTitle: 'Portrait / Landscape', tooltipDesc: 'Switch page orientation between Portrait and Landscape.' },
+            { id: 'col-1', label: '1 Col', icon: 'columns', command: 'setColumns', value: '1', tooltipTitle: 'One Column', tooltipDesc: 'Single column page layout.' },
+            { id: 'col-2', label: '2 Cols', icon: 'columns', command: 'setColumns', value: '2', tooltipTitle: 'Two Columns', tooltipDesc: 'Split text into two newspaper columns.' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'references',
+      label: t('tab.references'),
+      groups: [
+        {
+          title: t('grp.toc'),
+          items: [{ id: 'toc', label: t('cmd.toc'), icon: 'book', command: 'insertTOC', large: true, primary: true, tooltipTitle: t('cmd.toc'), tooltipDesc: t('tip.toc') }],
+        },
+        {
+          title: t('grp.footnotes'),
+          items: [{ id: 'fn', label: t('cmd.footnote'), icon: 'plus', command: 'insertFootnote', large: true, tooltipTitle: t('cmd.footnote'), tooltipDesc: t('tip.footnote') }],
+        },
+      ],
+    },
+    {
+      id: 'review',
+      label: t('tab.review'),
+      groups: [
+        {
+          title: t('grp.proofing'),
+          items: [
+            { id: 'wordcount', label: t('cmd.wordCount'), icon: 'book', command: 'showWordCount', large: true, tooltipTitle: t('cmd.wordCount'), tooltipDesc: t('tip.wordCount') },
+            { id: 'readaloud', label: t('cmd.readAloud'), icon: 'speaker', command: 'readAloud', large: true, tooltipTitle: t('cmd.readAloud'), tooltipDesc: t('tip.readAloud') },
+          ],
+        },
+        {
+          title: t('grp.comments'),
+          items: [{ id: 'add-comment', label: t('cmd.comment'), icon: 'comment', command: 'insertComment', large: true, tooltipTitle: t('cmd.comment'), tooltipDesc: t('tip.comment') }],
+        },
+      ],
+    },
+    {
+      id: 'view',
+      label: t('tab.view'),
+      groups: [
+        {
+          title: t('grp.views'),
+          items: [
+            { id: 'read-mode', label: t('cmd.readMode'), icon: 'book', command: 'toggleReadMode', large: true, tooltipTitle: t('cmd.readMode'), tooltipDesc: t('tip.readMode') },
+            { id: 'print-layout', label: t('cmd.printLayout'), command: 'setPrintLayout', tooltipTitle: t('cmd.printLayout'), tooltipDesc: t('tip.printLayout') },
+          ],
+        },
+        {
+          title: t('grp.show'),
+          items: [
+            { id: 'ruler', label: t('cmd.ruler'), icon: 'ruler', command: 'toggleRuler', large: true, tooltipTitle: t('cmd.ruler'), tooltipDesc: t('tip.ruler') },
+            { id: 'navpane', label: t('cmd.navPane'), icon: 'sidebar', command: 'toggleNavPane', large: true, tooltipTitle: t('cmd.navPane'), tooltipDesc: t('tip.navPane') },
+          ],
+        },
+        {
+          title: t('grp.zoom'),
+          items: [
+            { id: 'z75', label: '75%', command: 'zoom', value: '75', tooltipTitle: 'Zoom 75%' },
+            { id: 'z100', label: '100%', command: 'zoom', value: '100', tooltipTitle: 'Zoom 100%' },
+            { id: 'z125', label: '125%', command: 'zoom', value: '125', tooltipTitle: 'Zoom 125%' },
+          ],
+        },
+      ],
+    },
+  ];
+}
 
-const EXCEL_TABS: RibbonTab[] = [
-  { id: 'file', label: 'File', isFile: true, groups: [] },
-  {
-    id: 'home',
-    label: 'Home',
-    groups: [
-      {
-        title: 'Font',
-        items: [
-          { id: 'bold', label: 'Bold', icon: 'bold', command: 'toggleBold' },
-          { id: 'italic', label: 'Italic', icon: 'italic', command: 'toggleItalic' },
-        ],
-      },
-      {
-        title: 'Alignment',
-        items: [
-          { id: 'left', label: 'Left', icon: 'align-left', command: 'align', value: 'left' },
-          { id: 'center', label: 'Center', icon: 'align-center', command: 'align', value: 'center' },
-          { id: 'right', label: 'Right', icon: 'align-right', command: 'align', value: 'right' },
-        ],
-      },
-      {
-        title: 'Editing',
-        items: [{ id: 'autosum', label: 'AutoSum', icon: 'sum', command: 'autoSum' }],
-      },
-      {
-        title: 'File & Export',
-        items: [
-          { id: 'open-xlsx', label: 'Open .xlsx', icon: 'open', command: 'openFile' },
-          { id: 'save-xlsx', label: 'Save .xlsx', icon: 'save', command: 'saveXlsx', primary: true },
-          { id: 'export-pdf', label: 'Export PDF', icon: 'pdf', command: 'exportPdf' },
-        ],
-      },
-    ],
-  },
-  { id: 'insert', label: 'Insert', groups: [{ title: 'Sheets', items: [{ id: 'add-sheet', label: 'New Sheet', icon: 'plus', command: 'addSheet' }] }] },
-  { id: 'page_layout', label: 'Page Layout', groups: [{ title: 'Page Setup', items: [{ id: 'print', label: 'Print / PDF', icon: 'pdf', command: 'exportPdf' }] }] },
-  {
-    id: 'formulas',
-    label: 'Formulas',
-    groups: [
-      {
-        title: 'Function Library',
-        items: [
-          { id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(A1:A5)' },
-          { id: 'f-avg', label: 'AVERAGE', command: 'insertFormula', value: '=AVERAGE(A1:A5)' },
-          { id: 'f-max', label: 'MAX', command: 'insertFormula', value: '=MAX(A1:A5)' },
-        ],
-      },
-    ],
-  },
-  { id: 'data', label: 'Data', groups: [{ title: 'Sort & Filter', items: [{ id: 'clear-cell', label: 'Clear Cell', command: 'clearCell' }] }] },
-  { id: 'review', label: 'Review', groups: [{ title: 'Comments', items: [{ id: 'info', label: 'Local Direct Calc', command: 'noop' }] }] },
-  { id: 'view', label: 'View', groups: [{ title: 'Workbook Views', items: [{ id: 'normal', label: 'Normal Grid', command: 'noop' }] }] },
-];
+function buildExcelTabs(t: (k: string) => string): RibbonTab[] {
+  return [
+    { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
+    {
+      id: 'home',
+      label: t('tab.home'),
+      groups: [
+        {
+          title: t('grp.font'),
+          items: [
+            { id: 'bold', label: t('cmd.bold'), icon: 'bold', command: 'toggleBold', tooltipTitle: t('cmd.bold'), tooltipDesc: t('tip.bold') },
+            { id: 'italic', label: t('cmd.italic'), icon: 'italic', command: 'toggleItalic', tooltipTitle: t('cmd.italic'), tooltipDesc: t('tip.italic') },
+          ],
+        },
+        {
+          title: t('grp.paragraph'),
+          items: [
+            { id: 'left', label: '', icon: 'align-left', command: 'align', value: 'left', compact: true, tooltipTitle: t('cmd.alignLeft') },
+            { id: 'center', label: '', icon: 'align-center', command: 'align', value: 'center', compact: true, tooltipTitle: t('cmd.alignCenter') },
+            { id: 'right', label: '', icon: 'align-right', command: 'align', value: 'right', compact: true, tooltipTitle: t('cmd.alignRight') },
+          ],
+        },
+        {
+          title: t('grp.editing'),
+          items: [{ id: 'autosum', label: 'AutoSum', icon: 'sum', command: 'autoSum', large: true, tooltipTitle: 'AutoSum', tooltipDesc: 'Insert =SUM(...) formula.' }],
+        },
+        {
+          title: t('grp.export'),
+          items: [
+            { id: 'open-xlsx', label: 'Open .xlsx', icon: 'open', command: 'openFile', large: true },
+            { id: 'save-xlsx', label: 'Save .xlsx', icon: 'save', command: 'saveXlsx', large: true, primary: true },
+            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
+          ],
+        },
+      ],
+    },
+    { id: 'insert', label: t('tab.insert'), groups: [{ title: 'Sheets', items: [{ id: 'add-sheet', label: 'New Sheet', icon: 'plus', command: 'addSheet', large: true }] }] },
+    { id: 'page_layout', label: t('tab.page_layout'), groups: [{ title: t('grp.pageSetup'), items: [{ id: 'print', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true }] }] },
+    {
+      id: 'formulas',
+      label: t('tab.formulas'),
+      groups: [
+        {
+          title: 'Function Library',
+          items: [
+            { id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(A1:A5)', large: true },
+            { id: 'f-avg', label: 'AVERAGE', command: 'insertFormula', value: '=AVERAGE(A1:A5)' },
+            { id: 'f-max', label: 'MAX', command: 'insertFormula', value: '=MAX(A1:A5)' },
+          ],
+        },
+      ],
+    },
+    { id: 'data', label: t('tab.data'), groups: [{ title: 'Tools', items: [{ id: 'clear-cell', label: 'Clear Cell', command: 'clearCell' }] }] },
+    { id: 'review', label: t('tab.review'), groups: [{ title: t('grp.comments'), items: [{ id: 'info', label: 'Local Direct Calc', command: 'noop' }] }] },
+    { id: 'view', label: t('tab.view'), groups: [{ title: t('grp.views'), items: [{ id: 'normal', label: 'Normal Grid', command: 'noop' }] }] },
+  ];
+}
 
-const PPT_TABS: RibbonTab[] = [
-  { id: 'file', label: 'File', isFile: true, groups: [] },
-  {
-    id: 'home',
-    label: 'Home',
-    groups: [
-      {
-        title: 'Slides',
-        items: [
-          { id: 'new-slide', label: 'New Slide', icon: 'plus', command: 'addSlide', primary: true },
-          { id: 'dup-slide', label: 'Duplicate', icon: 'copy', command: 'duplicateSlide' },
-        ],
-      },
-      {
-        title: 'File & Export',
-        items: [
-          { id: 'open-pptx', label: 'Open .pptx', icon: 'open', command: 'openFile' },
-          { id: 'save-pptx', label: 'Save .pptx', icon: 'save', command: 'savePptx' },
-          { id: 'export-pdf', label: 'Export PDF', icon: 'pdf', command: 'exportPdf' },
-        ],
-      },
-    ],
-  },
-  { id: 'insert', label: 'Insert', groups: [{ title: 'Slides', items: [{ id: 'new-slide-2', label: 'New Slide', icon: 'plus', command: 'addSlide' }] }] },
-  { id: 'draw', label: 'Draw', groups: [{ title: 'Tools', items: [{ id: 'del-slide', label: 'Delete Current Slide', command: 'deleteSlide' }] }] },
-  {
-    id: 'design',
-    label: 'Design',
-    groups: [
-      {
-        title: 'Themes',
-        items: [
-          { id: 't-light', label: 'Office Light', command: 'setTheme', value: 'light' },
-          { id: 't-blue', label: 'Corporate Blue', command: 'setTheme', value: 'blue' },
-          { id: 't-dark', label: 'Executive Dark', command: 'setTheme', value: 'dark' },
-          { id: 't-warm', label: 'Warm Accent', command: 'setTheme', value: 'warm' },
-        ],
-      },
-    ],
-  },
-  { id: 'transitions', label: 'Transitions', groups: [{ title: 'Transition', items: [{ id: 'tr-none', label: 'Instant (Zero Lag)', command: 'noop' }] }] },
-  { id: 'animations', label: 'Animations', groups: [{ title: 'Preview', items: [{ id: 'anim', label: 'Fade In', command: 'noop' }] }] },
-  {
-    id: 'slideshow',
-    label: 'Slide Show',
-    groups: [{ title: 'Start Slide Show', items: [{ id: 'play', label: 'From Current Slide (F5)', icon: 'play', command: 'startShow', primary: true }] }],
-  },
-  { id: 'review', label: 'Review', groups: [{ title: 'Notes', items: [{ id: 'notes', label: 'Speaker Notes Ready', command: 'noop' }] }] },
-  { id: 'view', label: 'View', groups: [{ title: 'Presentation Views', items: [{ id: 'normal', label: 'Normal View', command: 'noop' }] }] },
-];
+function buildPptTabs(t: (k: string) => string): RibbonTab[] {
+  return [
+    { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
+    {
+      id: 'home',
+      label: t('tab.home'),
+      groups: [
+        {
+          title: 'Slides',
+          items: [
+            { id: 'new-slide', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true, primary: true },
+            { id: 'dup-slide', label: 'Duplicate', icon: 'copy', command: 'duplicateSlide', large: true },
+          ],
+        },
+        {
+          title: t('grp.export'),
+          items: [
+            { id: 'open-pptx', label: 'Open .pptx', icon: 'open', command: 'openFile', large: true },
+            { id: 'save-pptx', label: 'Save .pptx', icon: 'save', command: 'savePptx', large: true },
+            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
+          ],
+        },
+      ],
+    },
+    { id: 'insert', label: t('tab.insert'), groups: [{ title: 'Slides', items: [{ id: 'new-slide-2', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true }] }] },
+    { id: 'draw', label: t('tab.draw'), groups: [{ title: 'Tools', items: [{ id: 'del-slide', label: 'Delete Slide', command: 'deleteSlide' }] }] },
+    {
+      id: 'design',
+      label: t('tab.design'),
+      groups: [
+        {
+          title: 'Themes',
+          items: [
+            { id: 't-light', label: 'Office Light', command: 'setTheme', value: 'light' },
+            { id: 't-blue', label: 'Corporate Blue', command: 'setTheme', value: 'blue' },
+            { id: 't-dark', label: 'Executive Dark', command: 'setTheme', value: 'dark' },
+            { id: 't-warm', label: 'Warm Accent', command: 'setTheme', value: 'warm' },
+          ],
+        },
+      ],
+    },
+    { id: 'transitions', label: t('tab.transitions'), groups: [{ title: 'Transition', items: [{ id: 'tr-none', label: 'Instant (Zero Lag)', command: 'noop' }] }] },
+    { id: 'animations', label: t('tab.animations'), groups: [{ title: 'Preview', items: [{ id: 'anim', label: 'Fade In', command: 'noop' }] }] },
+    {
+      id: 'slideshow',
+      label: t('tab.slideshow'),
+      groups: [{ title: 'Start Slide Show', items: [{ id: 'play', label: 'From Current (F5)', icon: 'play', command: 'startShow', large: true, primary: true }] }],
+    },
+    { id: 'review', label: t('tab.review'), groups: [{ title: 'Notes', items: [{ id: 'notes', label: 'Speaker Notes Ready', command: 'noop' }] }] },
+    { id: 'view', label: t('tab.view'), groups: [{ title: t('grp.views'), items: [{ id: 'normal', label: 'Normal View', command: 'noop' }] }] },
+  ];
+}
 
-export const Ribbon: React.FC<RibbonProps> = ({ module, activeTab, onSelectTab, onCommand }) => {
-  const tabs = module === 'word' ? WORD_TABS : module === 'excel' ? EXCEL_TABS : PPT_TABS;
+export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, onSelectTab, onCommand }) => {
+  const t = createTranslator(lang);
+  const [hoveredItem, setHoveredItem] = useState<{ item: RibbonGroupItem; x: number; y: number } | null>(null);
+
+  const tabs = module === 'word' ? buildWordTabs(t) : module === 'excel' ? buildExcelTabs(t) : buildPptTabs(t);
   const accent = module === 'word' ? '#185abd' : module === 'excel' ? '#107c41' : '#c43e1c';
-  const currentTab = tabs.find((t) => t.id === activeTab) || tabs[1];
+  const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs[1];
 
   return (
     <div className="cusc-ribbon" style={{ ['--active-accent' as string]: accent }}>
@@ -410,11 +416,16 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, activeTab, onSelectTab, 
                 {grp.items.map((item) => (
                   <button
                     key={item.id}
-                    className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.compact ? 'compact' : ''}`}
-                    title={item.shortcut ? `${item.label || item.id} (${item.shortcut})` : item.label || item.id}
+                    className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.large ? 'large' : ''} ${item.compact ? 'compact' : ''}`}
                     onClick={() => item.command && onCommand(item.command, item.value)}
+                    onMouseEnter={(e) => {
+                      if (!item.tooltipTitle && !item.tooltipDesc) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setHoveredItem({ item, x: Math.min(rect.left, window.innerWidth - 260), y: rect.bottom + 6 });
+                    }}
+                    onMouseLeave={() => setHoveredItem(null)}
                   >
-                    {item.icon && <FluentIcon name={item.icon} size={15} />}
+                    {item.icon && <FluentIcon name={item.icon} size={item.large ? 22 : 18} />}
                     {item.label && <span>{item.label}</span>}
                   </button>
                 ))}
@@ -422,6 +433,16 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, activeTab, onSelectTab, 
               <div className="cusc-ribbon-group-title">{grp.title}</div>
             </div>
           ))}
+        </div>
+      )}
+
+      {hoveredItem && (
+        <div className="cusc-rich-tooltip" style={{ left: hoveredItem.x, top: hoveredItem.y }}>
+          <div className="cusc-rich-tooltip-title">
+            <span>{hoveredItem.item.tooltipTitle || hoveredItem.item.label}</span>
+            {hoveredItem.item.shortcut && <kbd>{hoveredItem.item.shortcut}</kbd>}
+          </div>
+          {hoveredItem.item.tooltipDesc && <div className="cusc-rich-tooltip-desc">{hoveredItem.item.tooltipDesc}</div>}
         </div>
       )}
     </div>

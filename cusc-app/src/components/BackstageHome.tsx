@@ -1,8 +1,10 @@
 import React from 'react';
-import { EditorModule, HealthStats, LocalFileInfo } from '../types';
+import { EditorModule, HealthStats, Lang, LocalFileInfo } from '../types';
 import { ExcelBadgeIcon, PdfBadgeIcon, PowerPointBadgeIcon, WordBadgeIcon } from '../icons/Office2024Icons';
+import { createTranslator } from '../i18n/translations';
 
 interface BackstageHomeProps {
+  lang: Lang;
   health: HealthStats;
   recentFiles: LocalFileInfo[];
   onCreateDoc: (mod: EditorModule) => void;
@@ -11,24 +13,25 @@ interface BackstageHomeProps {
 }
 
 export const BackstageHome: React.FC<BackstageHomeProps> = ({
+  lang,
   health,
   recentFiles,
   onCreateDoc,
   onOpenLocalFile,
   onPrintPdf,
 }) => {
+  const t = createTranslator(lang);
+
   return (
     <div className="cusc-home">
       <div style={{ maxWidth: 1120, margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>Hệ sinh thái CUSC Office 2024</h1>
-            <p style={{ margin: '6px 0 0', color: '#555', fontSize: 13.5 }}>
-              Nền tảng văn phòng hợp nhất (kiểu WPS Office) — Mở nhiều tab tài liệu trong 1 cửa sổ, xử lý cục bộ siêu nhẹ.
-            </p>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>{t('home.title')}</h1>
+            <p style={{ margin: '6px 0 0', color: '#555', fontSize: 13.5 }}>{t('home.subtitle')}</p>
           </div>
           <label className="cusc-btn primary" style={{ padding: '8px 14px', fontSize: 13 }}>
-            Mở file từ Windows (.docx / .xlsx / .pptx)
+            {t('home.openBtn')}
             <input
               type="file"
               accept=".docx,.xlsx,.pptx"
@@ -41,42 +44,34 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
           </label>
         </div>
 
-        <h3 style={{ margin: '22px 0 6px', fontSize: 14, color: '#333' }}>Các ứng dụng trong hệ sinh thái CUSC Office</h3>
+        <h3 style={{ margin: '22px 0 6px', fontSize: 14, color: '#333' }}>{t('home.appsTitle')}</h3>
         <div className="cusc-home-cards">
           <div className="cusc-home-card" onClick={() => onCreateDoc('word')}>
-            <span className="cusc-phase-badge ready">Giai đoạn 1 · Hoàn thiện</span>
-            <WordBadgeIcon size={34} />
+            <span className="cusc-phase-badge ready">{t('home.phase1')}</span>
+            <WordBadgeIcon size={36} />
             <div style={{ fontWeight: 700, fontSize: 16 }}>CUSC-Word</div>
-            <div style={{ fontSize: 12.5, color: '#666' }}>
-              Soạn thảo văn bản chuẩn MS Word 2024: Styles, Bảng, Ảnh, Header/Footer, Mục lục, Find &amp; Replace, .docx &amp; PDF.
-            </div>
+            <div style={{ fontSize: 12.5, color: '#666' }}>{t('home.wordDesc')}</div>
           </div>
 
           <div className="cusc-home-card" onClick={() => onCreateDoc('excel')}>
-            <span className="cusc-phase-badge next">Giai đoạn 2</span>
-            <ExcelBadgeIcon size={34} />
+            <span className="cusc-phase-badge next">{t('home.phase2')}</span>
+            <ExcelBadgeIcon size={36} />
             <div style={{ fontWeight: 700, fontSize: 16 }}>CUSC-Excel</div>
-            <div style={{ fontSize: 12.5, color: '#666' }}>
-              Bảng tính nhanh, công thức SUM/AVG/MIN/MAX, đa sheet, mở/lưu .xlsx trực tiếp.
-            </div>
+            <div style={{ fontSize: 12.5, color: '#666' }}>{t('home.excelDesc')}</div>
           </div>
 
           <div className="cusc-home-card" onClick={() => onCreateDoc('powerpoint')}>
-            <span className="cusc-phase-badge next">Giai đoạn 3</span>
-            <PowerPointBadgeIcon size={34} />
+            <span className="cusc-phase-badge next">{t('home.phase3')}</span>
+            <PowerPointBadgeIcon size={36} />
             <div style={{ fontWeight: 700, fontSize: 16 }}>CUSC-PowerPoint</div>
-            <div style={{ fontSize: 12.5, color: '#666' }}>
-              Thiết kế slide 16:9, chọn theme, Speaker Notes, trình chiếu F5, xuất .pptx.
-            </div>
+            <div style={{ fontSize: 12.5, color: '#666' }}>{t('home.pptDesc')}</div>
           </div>
 
           <div className="cusc-home-card" onClick={onPrintPdf}>
-            <span className="cusc-phase-badge ready">Tích hợp sẵn</span>
-            <PdfBadgeIcon size={34} />
+            <span className="cusc-phase-badge ready">{t('home.builtIn')}</span>
+            <PdfBadgeIcon size={36} />
             <div style={{ fontWeight: 700, fontSize: 16 }}>CUSC-PDF</div>
-            <div style={{ fontSize: 12.5, color: '#666' }}>
-              Xuất và in tài liệu sang PDF chuẩn A4/Landscape ngay lập tức không cần server chuyển đổi.
-            </div>
+            <div style={{ fontSize: 12.5, color: '#666' }}>{t('home.pdfDesc')}</div>
           </div>
         </div>
 
@@ -89,11 +84,9 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
           }}
         >
           <div style={{ background: '#fff', border: '1px solid #e0e0e0', borderRadius: 10, padding: 18 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>Tài liệu cục bộ (Documents\CUSC-Office)</div>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>{t('home.recentTitle')}</div>
             {recentFiles.length === 0 ? (
-              <div style={{ fontSize: 12.5, color: '#777' }}>
-                Chưa có file trong thư mục workspace hoặc đang chạy chế độ Standalone.
-              </div>
+              <div style={{ fontSize: 12.5, color: '#777' }}>{t('home.recentEmpty')}</div>
             ) : (
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.8 }}>
                 {recentFiles.slice(0, 6).map((f) => (
@@ -106,16 +99,16 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
           </div>
 
           <div style={{ background: '#fff', border: '1px solid #e0e0e0', borderRadius: 10, padding: 18 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>Resource Guard (Hạn chế RAM &amp; CPU)</div>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>{t('home.resourceTitle')}</div>
             <div style={{ fontSize: 12.5, color: '#333', lineHeight: 1.7 }}>
               <div>
-                <strong>Chế độ:</strong> {health.mode}
+                <strong>{t('home.mode')}:</strong> {health.mode}
               </div>
               <div>
                 <strong>Bridge RAM:</strong> {health.bridgeOnline ? `${health.rssMB} MB RSS` : 'Standalone (<60 MB)'}
               </div>
               <div>
-                <strong>Đã loại bỏ:</strong> PostgreSQL, RabbitMQ, Redis, SpellChecker Daemon, 11 Plugin thừa.
+                <strong>{t('home.removed')}:</strong> PostgreSQL, RabbitMQ, Redis, SpellChecker Daemon, 11 Plugins.
               </div>
             </div>
           </div>

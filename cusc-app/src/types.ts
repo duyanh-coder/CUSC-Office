@@ -1,5 +1,6 @@
 export type AppModule = 'home' | 'word' | 'excel' | 'powerpoint';
 export type EditorModule = Exclude<AppModule, 'home'>;
+export type Lang = 'en' | 'vi';
 
 export interface DocumentTab {
   id: string;
@@ -29,8 +30,11 @@ export interface RibbonGroupItem {
   value?: string;
   active?: boolean;
   primary?: boolean;
+  large?: boolean;
   shortcut?: string;
   compact?: boolean;
+  tooltipTitle?: string;
+  tooltipDesc?: string;
 }
 
 export interface RibbonGroup {

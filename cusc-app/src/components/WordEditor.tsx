@@ -1,7 +1,8 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
-import { WordPageSettings } from '../types';
+import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
+import { Lang, WordPageSettings } from '../types';
+import { createTranslator } from '../i18n/translations';
 
 export interface WordEditorHandle {
   execCommand: (cmd: string, value?: string) => void;
@@ -10,6 +11,7 @@ export interface WordEditorHandle {
 
 interface WordEditorProps {
   docTitle: string;
+  lang: Lang;
   onStatsChange: (stats: string) => void;
   onDirty?: () => void;
 }
@@ -29,7 +31,8 @@ const MARGIN_PX: Record<WordPageSettings['margins'], string> = {
 
 const SYMBOLS = ['©', '®', '™', '₫', '€', '£', '±', '×', '÷', '≤', '≥', '≠', '→', '★', '✓'];
 
-export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({ docTitle, onStatsChange, onDirty }, ref) => {
+export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({ docTitle, lang, onStatsChange, onDirty }, ref) => {
+  const t = createTranslator(lang);
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -91,7 +94,21 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
     const el = editorRef.current;
     if (!el) return;
     const blocks = Array.from(el.children);
-    const children = (blocks.length > 0 ? blocks : [el]).map((node) => {
+    const children: (Paragraph | Table)[] = (blocks.length > 0 ? blocks : [el]).map((node) => {
+      if (node.tagName === 'TABLE') {
+        const rows = Array.from(node.querySelectorAll('tr')).map(
+          (tr) =>
+            new TableRow({
+              children: Array.from(tr.querySelectorAll('th, td')).map(
+                (cell) =>
+                  new TableCell({
+                    children: [new Paragraph({ children: [new TextRun((cell.textContent || '').trim())] })],
+                  })
+              ),
+            })
+        );
+        return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows });
+      }
       const tag = node.tagName;
       const text = (node.textContent || '').trim();
       const heading =
@@ -120,9 +137,29 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
 
   const openDocxFile = async (file: File) => {
     const arrayBuffer = await file.arrayBuffer();
-    const result = await mammoth.convertToHtml({ arrayBuffer });
+    const result = await mammoth.convertToHtml(
+      { arrayBuffer },
+      {
+        styleMap: [
+          "p[style-name='Title'] => h1:fresh",
+          "p[style-name='Subtitle'] => h2:fresh",
+        ],
+      }
+    );
     if (editorRef.current) {
       editorRef.current.innerHTML = result.value || '<p></p>';
+      // Normalize imported Word tables so widths/borders/cells render cleanly on A4
+      editorRef.current.querySelectorAll('table').forEach((tbl) => {
+        tbl.removeAttribute('width');
+        tbl.style.width = '100%';
+        tbl.style.tableLayout = 'fixed';
+        tbl.style.borderCollapse = 'collapse';
+        tbl.querySelectorAll('td, th').forEach((cell) => {
+          const c = cell as HTMLElement;
+          c.removeAttribute('width');
+          if (!c.style.border) c.style.border = '1px solid #8a8a8a';
+        });
+      });
       refreshHeadingsAndStats();
     }
   };
@@ -356,9 +393,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
 
       {settings.showNavPane && !settings.readMode && (
         <aside className="cusc-word-nav">
-          <h4>Navigation (Headings)</h4>
+          <h4>{t('word.navTitle')}</h4>
           {headings.length === 0 ? (
-            <div style={{ fontSize: 12, color: '#777' }}>Chưa có Heading 1/2/3 nào trong tài liệu.</div>
+            <div style={{ fontSize: 12, color: '#777' }}>{t('word.navEmpty')}</div>
           ) : (
             headings.map((h) => (
               <button
@@ -377,21 +414,21 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
       <div className="cusc-word-main">
         {showFindReplace && (
           <div className="cusc-word-subbar">
-            <strong>Find & Replace:</strong>
-            <input placeholder="Tìm nội dung..." value={findText} onChange={(e) => setFindText(e.target.value)} />
-            <input placeholder="Thay thế bằng..." value={replaceText} onChange={(e) => setReplaceText(e.target.value)} />
+            <strong>{t('cmd.find')}:</strong>
+            <input placeholder={t('word.find')} value={findText} onChange={(e) => setFindText(e.target.value)} />
+            <input placeholder={t('word.replace')} value={replaceText} onChange={(e) => setReplaceText(e.target.value)} />
             <button className="cusc-btn primary" onClick={handleReplaceAll}>
-              Replace All
+              {t('word.replaceAll')}
             </button>
             <button className="cusc-btn" onClick={() => setShowFindReplace(false)}>
-              Đóng
+              {t('word.close')}
             </button>
           </div>
         )}
 
         {showSymbolBar && (
           <div className="cusc-word-subbar">
-            <strong>Chèn ký tự đặc biệt:</strong>
+            <strong>{t('word.symbols')}</strong>
             {SYMBOLS.map((sym) => (
               <button
                 key={sym}
@@ -406,7 +443,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
               </button>
             ))}
             <button className="cusc-btn" onClick={() => setShowSymbolBar(false)}>
-              Đóng
+              {t('word.close')}
             </button>
           </div>
         )}
@@ -473,22 +510,22 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
       {showWordCountModal && (
         <div className="cusc-modal-backdrop" onClick={() => setShowWordCountModal(false)}>
           <div className="cusc-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 12px' }}>Word Count (Thống kê tài liệu)</h3>
+            <h3 style={{ margin: '0 0 12px' }}>{t('word.wcTitle')}</h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 16px', fontSize: 13 }}>
-              <span>Pages (Số trang):</span>
+              <span>{t('word.wcPages')}</span>
               <strong>{wordStats.pages}</strong>
-              <span>Words (Số từ):</span>
+              <span>{t('word.wcWords')}</span>
               <strong>{wordStats.words}</strong>
-              <span>Characters (không khoảng trắng):</span>
+              <span>{t('word.wcCharsNoSpace')}</span>
               <strong>{wordStats.charsNoSpace}</strong>
-              <span>Characters (có khoảng trắng):</span>
+              <span>{t('word.wcChars')}</span>
               <strong>{wordStats.chars}</strong>
-              <span>Paragraphs (Số đoạn):</span>
+              <span>{t('word.wcParagraphs')}</span>
               <strong>{wordStats.paragraphs}</strong>
             </div>
             <div style={{ marginTop: 16, textAlign: 'right' }}>
               <button className="cusc-btn primary" onClick={() => setShowWordCountModal(false)}>
-                Close
+                {t('word.close')}
               </button>
             </div>
           </div>
