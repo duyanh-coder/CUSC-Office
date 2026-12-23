@@ -12,6 +12,15 @@ export interface DocumentTab {
 
 export type WordViewMode = 'print' | 'web' | 'outline' | 'read';
 
+export interface SelectionFormatState {
+  fontName: string; // '' when mixed across selection
+  fontSize: string; // '' when mixed across selection
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+}
+
 export interface WordPageSettings {
   margins: 'normal' | 'narrow' | 'moderate' | 'wide';
   orientation: 'portrait' | 'landscape';

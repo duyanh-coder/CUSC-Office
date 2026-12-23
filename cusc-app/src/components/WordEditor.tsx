@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
-import { Lang, WordContextType, WordPageSettings, WordViewMode } from '../types';
+import { Lang, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
 
 export interface WordEditorHandle {
@@ -14,6 +14,7 @@ interface WordEditorProps {
   lang: Lang;
   onStatsChange: (stats: string) => void;
   onContextChange?: (ctx: WordContextType) => void;
+  onSelectionFormatChange?: (fmt: SelectionFormatState) => void;
   onDirty?: () => void;
 }
 
@@ -33,12 +34,98 @@ const MARGIN_PX: Record<WordPageSettings['margins'], string> = {
 const SYMBOLS = ['©', '®', '™', '₫', '€', '£', '±', '×', '÷', '≤', '≥', '≠', '→', '★', '✓'];
 
 export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
-  ({ docTitle, lang, onStatsChange, onContextChange, onDirty }, ref) => {
+  ({ docTitle, lang, onStatsChange, onContextChange, onSelectionFormatChange, onDirty }, ref) => {
     const t = createTranslator(lang);
     const activeCellRef = useRef<HTMLTableCellElement | null>(null);
     const activeImgRef = useRef<HTMLImageElement | null>(null);
     const activeShapeRef = useRef<HTMLElement | null>(null);
     const savedRangeRef = useRef<Range | null>(null);
+
+    // Reliable Undo/Redo snapshot history
+    const historyRef = useRef<string[]>([]);
+    const historyIdxRef = useRef<number>(-1);
+    const inputTimerRef = useRef<number | null>(null);
+
+    const pushHistory = (force = false) => {
+      const html = editorRef.current?.innerHTML;
+      if (html === undefined) return;
+      const cur = historyRef.current[historyIdxRef.current];
+      if (!force && cur === html) return;
+      const sliced = historyRef.current.slice(0, historyIdxRef.current + 1);
+      sliced.push(html);
+      if (sliced.length > 80) sliced.shift();
+      historyRef.current = sliced;
+      historyIdxRef.current = sliced.length - 1;
+    };
+
+    const performUndo = () => {
+      if (historyIdxRef.current > 0 && editorRef.current) {
+        historyIdxRef.current -= 1;
+        editorRef.current.innerHTML = historyRef.current[historyIdxRef.current];
+        refreshHeadingsAndStats();
+      }
+    };
+
+    const performRedo = () => {
+      if (historyIdxRef.current < historyRef.current.length - 1 && editorRef.current) {
+        historyIdxRef.current += 1;
+        editorRef.current.innerHTML = historyRef.current[historyIdxRef.current];
+        refreshHeadingsAndStats();
+      }
+    };
+
+    const detectSelectionFormat = () => {
+      const el = editorRef.current;
+      const sel = window.getSelection();
+      if (!el || !sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+      const range = sel.getRangeAt(0);
+      const fonts = new Set<string>();
+      const sizes = new Set<string>();
+      const bolds = new Set<boolean>();
+      const italics = new Set<boolean>();
+      const underlines = new Set<boolean>();
+      const strikes = new Set<boolean>();
+
+      const inspectEl = (node: Element) => {
+        const cs = window.getComputedStyle(node);
+        const primaryFont = cs.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+        fonts.add(primaryFont);
+        const px = Math.round(parseFloat(cs.fontSize));
+        const sizeMap: Record<number, string> = { 10: '1', 11: '1', 13: '2', 16: '3', 18: '4', 24: '5', 32: '6', 48: '7' };
+        sizes.add(sizeMap[px] || (px <= 12 ? '2' : px <= 16 ? '3' : px <= 20 ? '4' : px <= 26 ? '5' : '6'));
+        bolds.add(Number(cs.fontWeight) >= 600 || cs.fontWeight === 'bold');
+        italics.add(cs.fontStyle === 'italic');
+        underlines.add(cs.textDecorationLine.includes('underline'));
+        strikes.add(cs.textDecorationLine.includes('line-through'));
+      };
+
+      if (range.collapsed) {
+        const anchorEl = (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement) || el;
+        inspectEl(anchorEl);
+      } else {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let n = walker.nextNode();
+        while (n) {
+          if (n.textContent && n.textContent.trim().length > 0 && range.intersectsNode(n) && n.parentElement) {
+            inspectEl(n.parentElement);
+          }
+          n = walker.nextNode();
+        }
+        if (fonts.size === 0) {
+          const anchorEl = (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement) || el;
+          inspectEl(anchorEl);
+        }
+      }
+
+      onSelectionFormatChange?.({
+        fontName: fonts.size === 1 ? Array.from(fonts)[0] : '',
+        fontSize: sizes.size === 1 ? Array.from(sizes)[0] : '',
+        bold: bolds.size === 1 && bolds.has(true),
+        italic: italics.size === 1 && italics.has(true),
+        underline: underlines.size === 1 && underlines.has(true),
+        strike: strikes.size === 1 && strikes.has(true),
+      });
+    };
 
     const saveSelection = () => {
       const sel = window.getSelection();
@@ -79,6 +166,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [headings, setHeadings] = useState<HeadingNode[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [imgFloatPos, setImgFloatPos] = useState<{ x: number; y: number } | null>(null);
+  const [imgRect, setImgRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const [showCropBar, setShowCropBar] = useState(false);
+  const [cropInset, setCropInset] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
+  const [showHelpModal, setShowHelpModal] = useState(false);
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
@@ -123,6 +214,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     });
     setHeadings(foundHeadings);
   };
+
+  useEffect(() => {
+    if (historyRef.current.length === 0) pushHistory(true);
+  }, []);
 
   useEffect(() => {
     refreshHeadingsAndStats();
@@ -230,6 +325,30 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
       if (!el) return;
 
       switch (cmd) {
+        case 'undo':
+          performUndo();
+          return;
+        case 'redo':
+          performRedo();
+          return;
+        case 'showHelpModal':
+          setShowHelpModal(true);
+          return;
+        case 'insertFormField': {
+          restoreSelection();
+          const html =
+            value === 'checkbox'
+              ? '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 6px;"><input type="checkbox" /> <span>Lựa chọn</span></label>'
+              : value === 'date'
+              ? '<input type="date" style="border:1px solid #888;border-radius:4px;padding:2px 6px;margin:0 4px;" />'
+              : value === 'signature'
+              ? '<div style="margin:18px 0;width:240px;border-top:1px solid #333;padding-top:4px;font-size:12px;">Chữ ký / Signature</div>'
+              : '<span style="display:inline-block;min-width:140px;border-bottom:1.5px solid #185abd;background:#f4f8fd;padding:2px 6px;">[Nhập nội dung]</span>';
+          document.execCommand('insertHTML', false, html);
+          pushHistory();
+          onDirty?.();
+          return;
+        }
         case 'saveDocx':
           void exportDocx();
           return;
@@ -530,6 +649,34 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         case 'imageResize':
           if (activeImgRef.current && value) {
             activeImgRef.current.style.width = value;
+            const r = activeImgRef.current.getBoundingClientRect();
+            setImgRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+            pushHistory();
+            onDirty?.();
+          }
+          return;
+        case 'imageToggleCrop':
+          setShowCropBar((v) => !v);
+          return;
+        case 'imageAdjust':
+          if (activeImgRef.current && value) {
+            const img = activeImgRef.current;
+            let br = Number(img.dataset.bright || '100');
+            let ct = Number(img.dataset.contrast || '100');
+            if (value === 'bright+') br = Math.min(200, br + 15);
+            if (value === 'bright-') br = Math.max(40, br - 15);
+            if (value === 'contrast+') ct = Math.min(200, ct + 15);
+            if (value === 'contrast-') ct = Math.max(40, ct - 15);
+            if (value === 'reset') {
+              br = 100;
+              ct = 100;
+              img.style.clipPath = '';
+              setCropInset({ top: 0, right: 0, bottom: 0, left: 0 });
+            }
+            img.dataset.bright = String(br);
+            img.dataset.contrast = String(ct);
+            img.style.filter = `brightness(${br}%) contrast(${ct}%)`;
+            pushHistory();
             onDirty?.();
           }
           return;
@@ -661,6 +808,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           restoreSelection();
           document.execCommand(cmd, false, value);
           saveSelection();
+          detectSelectionFormat();
+          pushHistory();
           refreshHeadingsAndStats();
           onDirty?.();
       }
@@ -822,11 +971,28 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               contentEditable={!isReadMode}
               spellCheck={spellCheck}
               suppressContentEditableWarning
-              onKeyUp={saveSelection}
-              onMouseUp={saveSelection}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                  e.preventDefault();
+                  if (e.shiftKey) performRedo();
+                  else performUndo();
+                } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                  e.preventDefault();
+                  performRedo();
+                }
+              }}
+              onKeyUp={() => {
+                saveSelection();
+                detectSelectionFormat();
+              }}
+              onMouseUp={() => {
+                saveSelection();
+                detectSelectionFormat();
+              }}
               onBlur={saveSelection}
               onClick={(e) => {
                 saveSelection();
+                detectSelectionFormat();
                 const target = e.target as HTMLElement;
                 const cell = target.closest('td, th') as HTMLTableCellElement | null;
                 const img = target.closest('img') as HTMLImageElement | null;
@@ -837,8 +1003,11 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 if (img) {
                   const r = img.getBoundingClientRect();
                   setImgFloatPos({ x: Math.max(12, r.left), y: Math.max(60, r.top - 42) });
+                  setImgRect({ left: r.left, top: r.top, width: r.width, height: r.height });
                 } else {
                   setImgFloatPos(null);
+                  setImgRect(null);
+                  setShowCropBar(false);
                 }
                 if (cell) onContextChange?.('table');
                 else if (img) onContextChange?.('image');
@@ -848,6 +1017,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               onInput={() => {
                 refreshHeadingsAndStats();
                 onDirty?.();
+                if (inputTimerRef.current) window.clearTimeout(inputTimerRef.current);
+                inputTimerRef.current = window.setTimeout(() => pushHistory(), 280);
               }}
               style={{
                 padding: MARGIN_PX[settings.margins],
@@ -928,35 +1099,111 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         </div>
       </div>
 
+      {imgRect && activeImgRef.current && (
+        <div
+          className="cusc-img-selection-box"
+          style={{ left: imgRect.left, top: imgRect.top, width: imgRect.width, height: imgRect.height }}
+        >
+          {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map((dir) => (
+            <div
+              key={dir}
+              className={`cusc-img-handle ${dir}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const img = activeImgRef.current;
+                if (!img) return;
+                const startX = e.clientX;
+                const startW = img.getBoundingClientRect().width;
+                const onMove = (ev: MouseEvent) => {
+                  const delta = dir.includes('w') ? startX - ev.clientX : ev.clientX - startX;
+                  const nextW = Math.max(40, Math.min(720, startW + delta));
+                  img.style.width = `${Math.round(nextW)}px`;
+                  const nr = img.getBoundingClientRect();
+                  setImgRect({ left: nr.left, top: nr.top, width: nr.width, height: nr.height });
+                  setImgFloatPos({ x: Math.max(12, nr.left), y: Math.max(60, nr.top - 42) });
+                };
+                const onUp = () => {
+                  window.removeEventListener('mousemove', onMove);
+                  window.removeEventListener('mouseup', onUp);
+                  pushHistory();
+                  onDirty?.();
+                };
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {imgFloatPos && activeImgRef.current && (
         <div className="cusc-img-floatbar" style={{ left: imgFloatPos.x, top: imgFloatPos.y }} onMouseDown={(e) => e.preventDefault()}>
           <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '25%'; }}>25%</button>
           <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '50%'; }}>50%</button>
           <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '100%'; }}>100%</button>
+          <button className="cusc-btn compact" onClick={() => setShowCropBar((v) => !v)}>✂ Crop</button>
           <button className="cusc-btn compact" onClick={() => {
             if (activeImgRef.current) {
               const next = (Number(activeImgRef.current.dataset.rot || '0') + 90) % 360;
               activeImgRef.current.dataset.rot = String(next);
               activeImgRef.current.style.transform = `rotate(${next}deg)`;
+              pushHistory();
             }
           }}>↻ 90°</button>
-          <button className="cusc-btn compact" onClick={() => {
-            if (activeImgRef.current) {
-              activeImgRef.current.style.display = 'block';
-              activeImgRef.current.style.margin = '8px auto';
-            }
-          }}>Center</button>
-          <button className="cusc-btn compact" onClick={() => {
-            if (activeImgRef.current) {
-              activeImgRef.current.style.border = activeImgRef.current.style.border ? '' : '2px solid #185abd';
-            }
-          }}>Border</button>
           <button className="cusc-btn compact" style={{ color: '#c43e1c' }} onClick={() => {
             activeImgRef.current?.remove();
             activeImgRef.current = null;
             setImgFloatPos(null);
+            setImgRect(null);
+            setShowCropBar(false);
+            pushHistory();
             onContextChange?.('none');
           }}>🗑</button>
+        </div>
+      )}
+
+      {showCropBar && activeImgRef.current && (
+        <div className="cusc-img-floatbar" style={{ left: imgFloatPos?.x ?? 40, top: (imgFloatPos?.y ?? 100) + 34 }}>
+          <span style={{ fontSize: 11, fontWeight: 600 }}>Crop (%):</span>
+          {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
+            <label key={side} style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              {side[0].toUpperCase()}:
+              <input
+                type="number"
+                min={0}
+                max={45}
+                value={cropInset[side]}
+                style={{ width: 42, fontSize: 11 }}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(45, Number(e.target.value) || 0));
+                  const next = { ...cropInset, [side]: val };
+                  setCropInset(next);
+                  if (activeImgRef.current) {
+                    activeImgRef.current.style.clipPath = `inset(${next.top}% ${next.right}% ${next.bottom}% ${next.left}%)`;
+                  }
+                }}
+              />
+            </label>
+          ))}
+          <button className="cusc-btn compact" onClick={() => { setShowCropBar(false); pushHistory(); }}>OK</button>
+        </div>
+      )}
+
+      {showHelpModal && (
+        <div className="cusc-modal-backdrop" onClick={() => setShowHelpModal(false)}>
+          <div className="cusc-modal" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 10px' }}>CUSC OFFICE — Help &amp; Shortcuts</h3>
+            <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
+              <div><strong>Ctrl+Z / Ctrl+Y</strong>: Undo / Redo</div>
+              <div><strong>Ctrl+B / Ctrl+I / Ctrl+U</strong>: Bold / Italic / Underline</div>
+              <div><strong>Ctrl+H</strong>: Find &amp; Replace</div>
+              <div><strong>Ctrl+P</strong>: Print Settings</div>
+            </div>
+            <div style={{ marginTop: 14, textAlign: 'right' }}>
+              <button className="cusc-btn primary" onClick={() => setShowHelpModal(false)}>OK</button>
+            </div>
+          </div>
         </div>
       )}
 

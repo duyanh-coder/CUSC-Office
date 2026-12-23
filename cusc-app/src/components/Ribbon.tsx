@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { EditorModule, Lang, RibbonGroupItem, RibbonTab, WordContextType } from '../types';
+import { EditorModule, Lang, RibbonTab, SelectionFormatState, WordContextType } from '../types';
 import { FluentIcon } from '../icons/Office2024Icons';
 import { createTranslator } from '../i18n/translations';
 
@@ -8,6 +8,7 @@ interface RibbonProps {
   lang: Lang;
   activeTab: string;
   wordContext?: WordContextType;
+  selectionFormat?: SelectionFormatState;
   onSelectTab: (tabId: string) => void;
   onCommand: (cmd: string, value?: string) => void;
 }
@@ -15,166 +16,42 @@ interface RibbonProps {
 function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, lang: Lang): RibbonTab[] {
   const base: RibbonTab[] = [
     { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
-    { id: 'home', label: t('tab.home'), groups: [] },
     {
-      id: 'insert',
-      label: t('tab.insert'),
+      id: 'edit',
+      label: lang === 'vi' ? 'Chỉnh sửa' : 'Edit',
       groups: [
         {
-          title: t('grp.pages'),
+          title: lang === 'vi' ? 'Lịch sử' : 'History',
           items: [
-            { id: 'cover', label: t('cmd.cover'), icon: 'book', command: 'insertCoverPage', large: true, tooltipTitle: t('cmd.cover'), tooltipDesc: t('tip.cover') },
-            { id: 'blank-page', label: 'Blank Page', icon: 'plus', command: 'insertPageBreak', large: true, tooltipTitle: 'Blank Page', tooltipDesc: 'Insert a new blank page.' },
-            { id: 'page-break', label: t('cmd.pageBreak'), icon: 'page-break', command: 'insertPageBreak', large: true, tooltipTitle: t('cmd.pageBreak'), tooltipDesc: t('tip.pageBreak') },
+            { id: 'undo', label: 'Undo', icon: 'undo', command: 'undo', large: true, shortcut: 'Ctrl+Z', tooltipTitle: 'Undo', tooltipDesc: 'Undo last edit or formatting change.' },
+            { id: 'redo', label: 'Redo', icon: 'redo', command: 'redo', large: true, shortcut: 'Ctrl+Y', tooltipTitle: 'Redo', tooltipDesc: 'Redo previously undone action.' },
           ],
         },
         {
-          title: t('grp.tables'),
+          title: t('grp.clipboard'),
           items: [
-            { id: 'table-3x3', label: t('cmd.table3'), icon: 'table', command: 'insertTable', value: '3x3', large: true, tooltipTitle: t('cmd.table3'), tooltipDesc: t('tip.table3') },
-            { id: 'table-5x4', label: t('cmd.table5'), icon: 'table', command: 'insertTable', value: '5x4', large: true, tooltipTitle: t('cmd.table5'), tooltipDesc: t('tip.table5') },
+            { id: 'paste', label: t('cmd.paste'), icon: 'paste', command: 'paste', large: true, shortcut: 'Ctrl+V' },
+            { id: 'cut', label: t('cmd.cut'), icon: 'cut', command: 'cut', large: true, shortcut: 'Ctrl+X' },
+            { id: 'copy', label: t('cmd.copy'), icon: 'copy', command: 'copy', large: true, shortcut: 'Ctrl+C' },
+            { id: 'painter', label: t('cmd.painter'), icon: 'paintbrush', command: 'formatPainter', large: true },
           ],
         },
         {
-          title: t('grp.illustrations'),
+          title: t('grp.editing'),
           items: [
-            { id: 'picture', label: t('cmd.picture'), icon: 'image', command: 'insertImage', large: true, tooltipTitle: t('cmd.picture'), tooltipDesc: t('tip.picture') },
-            { id: 'shape-box', label: 'Shape', icon: 'plus', command: 'insertShape', large: true, tooltipTitle: 'Shapes', tooltipDesc: 'Insert a vector shape block.' },
-            { id: 'chart-blk', label: 'Chart', icon: 'table', command: 'insertChartPlaceholder', large: true, tooltipTitle: 'Chart', tooltipDesc: 'Insert a structured chart block.' },
+            { id: 'find', label: t('cmd.find'), icon: 'search', command: 'toggleFindReplace', large: true, shortcut: 'Ctrl+H' },
+            { id: 'selectAll', label: t('cmd.selectAll'), icon: 'book', command: 'selectAll', large: true, shortcut: 'Ctrl+A' },
           ],
         },
         {
-          title: t('grp.links'),
+          title: t('grp.export'),
           items: [
-            { id: 'link', label: t('cmd.link'), icon: 'link', command: 'insertLink', large: true, tooltipTitle: t('cmd.link'), tooltipDesc: t('tip.link') },
-            { id: 'bookmark', label: 'Bookmark', icon: 'book', command: 'insertBookmark', large: true, tooltipTitle: 'Bookmark', tooltipDesc: 'Create a bookmark anchor.' },
+            { id: 'open-docx', label: t('cmd.openDocx'), icon: 'open', command: 'openFile', large: true },
+            { id: 'save-docx', label: t('cmd.saveDocx'), icon: 'save', command: 'saveDocx', large: true, primary: true },
+            { id: 'print-doc', label: t('cmd.print'), icon: 'print', command: 'openPrintDialog', large: true, shortcut: 'Ctrl+P' },
+            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
           ],
         },
-        {
-          title: t('grp.hf'),
-          items: [{ id: 'hf', label: t('cmd.hf'), icon: 'header-footer', command: 'toggleHeaderFooter', large: true, tooltipTitle: t('cmd.hf'), tooltipDesc: t('tip.hf') }],
-        },
-        {
-          title: t('grp.text'),
-          items: [
-            { id: 'callout', label: t('cmd.textBox'), icon: 'comment', command: 'insertTextBox', large: true, tooltipTitle: t('cmd.textBox'), tooltipDesc: t('tip.textBox') },
-            { id: 'date', label: t('cmd.date'), icon: 'plus', command: 'insertDateTime', large: true, tooltipTitle: t('cmd.date'), tooltipDesc: t('tip.date') },
-          ],
-        },
-        {
-          title: t('grp.symbols'),
-          items: [
-            { id: 'eq', label: 'Equation', icon: 'sum', command: 'insertEquation', large: true, tooltipTitle: 'Equation', tooltipDesc: 'Insert math equation.' },
-            { id: 'sym-copy', label: t('cmd.symbol'), icon: 'omega', command: 'toggleSymbolBar', large: true, tooltipTitle: t('cmd.symbol'), tooltipDesc: t('tip.symbol') },
-          ],
-        },
-      ],
-    },
-    {
-      id: 'draw',
-      label: t('tab.draw'),
-      groups: [
-        {
-          title: t('grp.tools'),
-          items: [{ id: 'hl-clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'hiliteColor', value: 'transparent', large: true }],
-        },
-        {
-          title: t('grp.pens'),
-          items: [
-            { id: 'hl-yellow', label: 'Yellow', icon: 'highlight', command: 'hiliteColor', value: '#fff59d', large: true },
-            { id: 'hl-green', label: 'Green', icon: 'highlight', command: 'hiliteColor', value: '#c8e6c9', large: true },
-            { id: 'hl-cyan', label: 'Cyan', icon: 'highlight', command: 'hiliteColor', value: '#b2ebf2', large: true },
-            { id: 'hl-pink', label: 'Pink', icon: 'highlight', command: 'hiliteColor', value: '#f8bbd0', large: true },
-          ],
-        },
-      ],
-    },
-    {
-      id: 'design',
-      label: t('tab.design'),
-      groups: [
-        {
-          title: t('grp.docFormat'),
-          items: [
-            { id: 'theme-office', label: 'Office 2024', command: 'applyDocTheme', value: 'office' },
-            { id: 'theme-modern', label: 'Modern Serif', command: 'applyDocTheme', value: 'serif' },
-            { id: 'clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'removeFormat' },
-          ],
-        },
-        {
-          title: t('grp.pageBg'),
-          items: [
-            { id: 'wm-conf', label: 'Watermark', command: 'toggleWatermark' },
-            { id: 'pg-white', label: 'White', command: 'setPageColor', value: '#ffffff' },
-            { id: 'pg-cream', label: 'Warm', command: 'setPageColor', value: '#fdf8ee' },
-            { id: 'pg-ice', label: 'Soft Blue', command: 'setPageColor', value: '#f4f8fd' },
-            { id: 'pg-border', label: 'Page Border', command: 'togglePageBorder' },
-          ],
-        },
-      ],
-    },
-    {
-      id: 'layout',
-      label: t('tab.layout'),
-      groups: [
-        {
-          title: t('grp.pageSetup'),
-          items: [
-            { id: 'm-normal', label: 'Normal', icon: 'margins', command: 'setMargins', value: 'normal', large: true },
-            { id: 'm-narrow', label: 'Narrow', icon: 'margins', command: 'setMargins', value: 'narrow', large: true },
-            { id: 'm-wide', label: 'Wide', icon: 'margins', command: 'setMargins', value: 'wide', large: true },
-            { id: 'orient-port', label: lang === 'vi' ? 'Khổ Dọc' : 'Portrait', icon: 'page-break', command: 'setOrientation', value: 'portrait', large: true },
-            { id: 'orient-land', label: lang === 'vi' ? 'Khổ Ngang' : 'Landscape', icon: 'columns', command: 'setOrientation', value: 'landscape', large: true },
-            { id: 'col-1', label: '1 Col', icon: 'columns', command: 'setColumns', value: '1', large: true },
-            { id: 'col-2', label: '2 Cols', icon: 'columns', command: 'setColumns', value: '2', large: true },
-            { id: 'add-page', label: lang === 'vi' ? '+ Trang mới' : 'New Page', icon: 'plus', command: 'insertPageBreak', large: true },
-          ],
-        },
-        {
-          title: t('grp.paraLayout'),
-          items: [
-            { id: 'l-outdent', label: 'Indent -', icon: 'indent-dec', command: 'outdent', large: true },
-            { id: 'l-indent', label: 'Indent +', icon: 'indent-inc', command: 'indent', large: true },
-            { id: 'l-space', label: 'Spacing', icon: 'line-spacing', command: 'cycleLineSpacing', large: true },
-          ],
-        },
-      ],
-    },
-    {
-      id: 'references',
-      label: t('tab.references'),
-      groups: [
-        { title: t('grp.toc'), items: [{ id: 'toc', label: t('cmd.toc'), icon: 'book', command: 'insertTOC', large: true, primary: true }] },
-        { title: t('grp.footnotes'), items: [{ id: 'fn', label: t('cmd.footnote'), icon: 'plus', command: 'insertFootnote', large: true }] },
-        {
-          title: t('grp.citations'),
-          items: [
-            { id: 'cite', label: 'Citation', icon: 'comment', command: 'insertCitation', large: true },
-            { id: 'caption', label: 'Caption', icon: 'plus', command: 'insertCaption', large: true },
-          ],
-        },
-      ],
-    },
-    {
-      id: 'review',
-      label: t('tab.review'),
-      groups: [
-        {
-          title: t('grp.proofing'),
-          items: [
-            { id: 'spell', label: 'Spell Check', icon: 'book', command: 'toggleSpellCheck', large: true },
-            { id: 'wordcount', label: t('cmd.wordCount'), icon: 'book', command: 'showWordCount', large: true },
-          ],
-        },
-        {
-          title: t('grp.speech'),
-          items: [
-            { id: 'readaloud', label: t('cmd.readAloud'), icon: 'speaker', command: 'readAloud', large: true },
-            { id: 'stopread', label: 'Stop', command: 'stopReadAloud' },
-          ],
-        },
-        { title: t('grp.comments'), items: [{ id: 'add-comment', label: t('cmd.comment'), icon: 'comment', command: 'insertComment', large: true }] },
-        { title: t('grp.tracking'), items: [{ id: 'track', label: 'Track Changes', icon: 'paintbrush', command: 'toggleTrackChanges', large: true }] },
       ],
     },
     {
@@ -209,13 +86,90 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         },
       ],
     },
-  ];
-
-  if (wordContext === 'table') {
-    base.push({
-      id: 'ctx-table',
-      label: lang === 'vi' ? 'Công cụ Bảng' : 'Table Tools',
+    {
+      id: 'insert',
+      label: t('tab.insert'),
       groups: [
+        {
+          title: t('grp.pages'),
+          items: [
+            { id: 'cover', label: t('cmd.cover'), icon: 'book', command: 'insertCoverPage', large: true },
+            { id: 'blank-page', label: 'Blank Page', icon: 'plus', command: 'insertPageBreak', large: true },
+            { id: 'page-break', label: t('cmd.pageBreak'), icon: 'page-break', command: 'insertPageBreak', large: true },
+          ],
+        },
+        {
+          title: t('grp.illustrations'),
+          items: [
+            { id: 'picture', label: t('cmd.picture'), icon: 'image', command: 'insertImage', large: true },
+            { id: 'shape-box', label: 'Shape', icon: 'plus', command: 'insertShape', large: true },
+            { id: 'chart-blk', label: 'Chart', icon: 'table', command: 'insertChartPlaceholder', large: true },
+          ],
+        },
+        {
+          title: t('grp.links'),
+          items: [
+            { id: 'link', label: t('cmd.link'), icon: 'link', command: 'insertLink', large: true },
+            { id: 'bookmark', label: 'Bookmark', icon: 'book', command: 'insertBookmark', large: true },
+          ],
+        },
+        {
+          title: t('grp.hf'),
+          items: [{ id: 'hf', label: t('cmd.hf'), icon: 'header-footer', command: 'toggleHeaderFooter', large: true }],
+        },
+        {
+          title: t('grp.text'),
+          items: [
+            { id: 'callout', label: t('cmd.textBox'), icon: 'comment', command: 'insertTextBox', large: true },
+            { id: 'date', label: t('cmd.date'), icon: 'plus', command: 'insertDateTime', large: true },
+            { id: 'fn', label: t('cmd.footnote'), icon: 'plus', command: 'insertFootnote', large: true },
+          ],
+        },
+        {
+          title: t('grp.symbols'),
+          items: [
+            { id: 'eq', label: 'Equation', icon: 'sum', command: 'insertEquation', large: true },
+            { id: 'sym-copy', label: t('cmd.symbol'), icon: 'omega', command: 'toggleSymbolBar', large: true },
+          ],
+        },
+      ],
+    },
+    { id: 'format', label: lang === 'vi' ? 'Định dạng' : 'Format', groups: [] },
+    {
+      id: 'styles',
+      label: lang === 'vi' ? 'Kiểu mẫu' : 'Styles',
+      groups: [
+        {
+          title: t('grp.styles'),
+          items: [
+            { id: 's-norm', label: 'Normal', icon: 'book', command: 'formatBlock', value: 'P', large: true },
+            { id: 's-h1', label: 'Heading 1', icon: 'book', command: 'formatBlock', value: 'H1', large: true },
+            { id: 's-h2', label: 'Heading 2', icon: 'book', command: 'formatBlock', value: 'H2', large: true },
+            { id: 's-h3', label: 'Heading 3', icon: 'book', command: 'formatBlock', value: 'H3', large: true },
+            { id: 's-quote', label: 'Quote', icon: 'comment', command: 'formatBlock', value: 'BLOCKQUOTE', large: true },
+          ],
+        },
+        {
+          title: t('grp.docFormat'),
+          items: [
+            { id: 'theme-office', label: 'Office 2024', icon: 'paintbrush', command: 'applyDocTheme', value: 'office', large: true },
+            { id: 'theme-modern', label: 'Modern Serif', icon: 'paintbrush', command: 'applyDocTheme', value: 'serif', large: true },
+            { id: 'clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'removeFormat', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'table',
+      label: lang === 'vi' ? 'Bảng' : 'Table',
+      groups: [
+        {
+          title: t('grp.tables'),
+          items: [
+            { id: 'table-3x3', label: t('cmd.table3'), icon: 'table', command: 'insertTable', value: '3x3', large: true },
+            { id: 'table-5x4', label: t('cmd.table5'), icon: 'table', command: 'insertTable', value: '5x4', large: true },
+          ],
+        },
         {
           title: lang === 'vi' ? 'Hàng & Cột' : 'Rows & Columns',
           items: [
@@ -236,46 +190,118 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
           ],
         },
       ],
-    });
-  } else if (wordContext === 'image') {
+    },
+    {
+      id: 'form',
+      label: lang === 'vi' ? 'Biểu mẫu' : 'Form',
+      groups: [
+        {
+          title: lang === 'vi' ? 'Trường biểu mẫu' : 'Form Fields',
+          items: [
+            { id: 'frm-text', label: 'Text Field', icon: 'comment', command: 'insertFormField', value: 'text', large: true },
+            { id: 'frm-chk', label: 'Checkbox', icon: 'plus', command: 'insertFormField', value: 'checkbox', large: true },
+            { id: 'frm-date', label: 'Date Field', icon: 'book', command: 'insertFormField', value: 'date', large: true },
+            { id: 'frm-sig', label: 'Signature', icon: 'paintbrush', command: 'insertFormField', value: 'signature', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'tools',
+      label: lang === 'vi' ? 'Công cụ' : 'Tools',
+      groups: [
+        {
+          title: t('grp.proofing'),
+          items: [
+            { id: 'wordcount', label: t('cmd.wordCount'), icon: 'book', command: 'showWordCount', large: true },
+            { id: 'spell', label: 'Spell Check', icon: 'book', command: 'toggleSpellCheck', large: true },
+          ],
+        },
+        {
+          title: t('grp.toc'),
+          items: [
+            { id: 'toc', label: t('cmd.toc'), icon: 'book', command: 'insertTOC', large: true, primary: true },
+            { id: 'cite', label: 'Citation', icon: 'comment', command: 'insertCitation', large: true },
+          ],
+        },
+        {
+          title: t('grp.speech'),
+          items: [
+            { id: 'readaloud', label: t('cmd.readAloud'), icon: 'speaker', command: 'readAloud', large: true },
+            { id: 'stopread', label: 'Stop', icon: 'eraser', command: 'stopReadAloud', large: true },
+          ],
+        },
+        {
+          title: t('grp.tracking'),
+          items: [
+            { id: 'add-comment', label: t('cmd.comment'), icon: 'comment', command: 'insertComment', large: true },
+            { id: 'track', label: 'Track Changes', icon: 'paintbrush', command: 'toggleTrackChanges', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'window',
+      label: lang === 'vi' ? 'Cửa sổ' : 'Window',
+      groups: [
+        {
+          title: lang === 'vi' ? 'Quản lý Tab & Cửa sổ' : 'Windows & Apps',
+          items: [
+            { id: 'w-word', label: '+ CUSC Word', icon: 'plus', command: 'openNewWordTab', large: true },
+            { id: 'w-excel', label: '+ CUSC Excel', icon: 'plus', command: 'openNewExcelTab', large: true },
+            { id: 'w-ppt', label: '+ CUSC PPT', icon: 'plus', command: 'openNewPptTab', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'help',
+      label: lang === 'vi' ? 'Trợ giúp' : 'Help',
+      groups: [
+        {
+          title: 'CUSC OFFICE',
+          items: [
+            { id: 'h-about', label: 'About CUSC', icon: 'book', command: 'showHelpModal', large: true },
+            { id: 'h-keys', label: 'Shortcuts', icon: 'search', command: 'showHelpModal', large: true },
+          ],
+        },
+      ],
+    },
+  ];
+
+  if (wordContext === 'image') {
     base.push({
       id: 'ctx-image',
       label: lang === 'vi' ? 'Định dạng Ảnh' : 'Picture Format',
       groups: [
         {
-          title: lang === 'vi' ? 'Kích thước' : 'Size',
+          title: lang === 'vi' ? 'Kích thước & Cắt' : 'Size & Crop',
           items: [
             { id: 'img-25', label: '25%', icon: 'image', command: 'imageResize', value: '25%', large: true },
             { id: 'img-50', label: '50%', icon: 'image', command: 'imageResize', value: '50%', large: true },
-            { id: 'img-75', label: '75%', icon: 'image', command: 'imageResize', value: '75%', large: true },
             { id: 'img-100', label: '100%', icon: 'image', command: 'imageResize', value: '100%', large: true },
+            { id: 'img-crop', label: 'Crop', icon: 'margins', command: 'imageToggleCrop', large: true },
           ],
         },
         {
-          title: lang === 'vi' ? 'Xoay & Lật' : 'Transform',
+          title: lang === 'vi' ? 'Sáng tối & Tương phản' : 'Brightness & Contrast',
           items: [
-            { id: 'img-rot', label: lang === 'vi' ? 'Xoay 90°' : 'Rotate 90°', icon: 'redo', command: 'imageRotate', large: true },
-            { id: 'img-flip', label: lang === 'vi' ? 'Lật ngang' : 'Flip H', icon: 'replace', command: 'imageFlip', large: true },
+            { id: 'img-br-up', label: 'Bright +', icon: 'highlight', command: 'imageAdjust', value: 'bright+', large: true },
+            { id: 'img-br-dn', label: 'Bright -', icon: 'highlight', command: 'imageAdjust', value: 'bright-', large: true },
+            { id: 'img-ct-up', label: 'Contrast +', icon: 'paintbrush', command: 'imageAdjust', value: 'contrast+', large: true },
+            { id: 'img-ct-dn', label: 'Contrast -', icon: 'paintbrush', command: 'imageAdjust', value: 'contrast-', large: true },
+            { id: 'img-rst', label: 'Reset', icon: 'eraser', command: 'imageAdjust', value: 'reset', large: true },
           ],
         },
         {
-          title: lang === 'vi' ? 'Căn lề & Wrap' : 'Align & Wrap',
+          title: lang === 'vi' ? 'Xoay & Căn lề' : 'Arrange & Style',
           items: [
+            { id: 'img-rot', label: 'Rotate 90°', icon: 'redo', command: 'imageRotate', large: true },
+            { id: 'img-flip', label: 'Flip H', icon: 'replace', command: 'imageFlip', large: true },
             { id: 'img-left', label: 'Left', icon: 'align-left', command: 'imageAlign', value: 'left', large: true },
             { id: 'img-center', label: 'Center', icon: 'align-center', command: 'imageAlign', value: 'center', large: true },
             { id: 'img-right', label: 'Right', icon: 'align-right', command: 'imageAlign', value: 'right', large: true },
-            { id: 'img-wrap-l', label: 'Wrap L', icon: 'indent-dec', command: 'imageWrap', value: 'left', large: true },
-            { id: 'img-wrap-r', label: 'Wrap R', icon: 'indent-inc', command: 'imageWrap', value: 'right', large: true },
-          ],
-        },
-        {
-          title: lang === 'vi' ? 'Hiệu ứng & Xóa' : 'Effects & Actions',
-          items: [
             { id: 'img-border', label: 'Border', icon: 'table', command: 'imageToggleBorder', large: true },
-            { id: 'img-shadow', label: 'Shadow', icon: 'highlight', command: 'imageToggleShadow', large: true },
-            { id: 'img-round', label: 'Rounded', icon: 'margins', command: 'imageToggleRound', large: true },
-            { id: 'img-gray', label: 'Grayscale', icon: 'paintbrush', command: 'imageToggleGray', large: true },
-            { id: 'img-cap', label: 'Caption', icon: 'comment', command: 'insertCaption', large: true },
             { id: 'img-del', label: lang === 'vi' ? 'Xóa ảnh' : 'Delete', icon: 'eraser', command: 'imageDelete', large: true },
           ],
         },
@@ -309,51 +335,14 @@ function buildExcelTabs(t: (k: string) => string): RibbonTab[] {
       id: 'home',
       label: t('tab.home'),
       groups: [
-        {
-          title: t('grp.font'),
-          items: [
-            { id: 'bold', label: t('cmd.bold'), icon: 'bold', command: 'toggleBold' },
-            { id: 'italic', label: t('cmd.italic'), icon: 'italic', command: 'toggleItalic' },
-          ],
-        },
-        {
-          title: t('grp.paragraph'),
-          items: [
-            { id: 'left', label: '', icon: 'align-left', command: 'align', value: 'left', compact: true },
-            { id: 'center', label: '', icon: 'align-center', command: 'align', value: 'center', compact: true },
-            { id: 'right', label: '', icon: 'align-right', command: 'align', value: 'right', compact: true },
-          ],
-        },
+        { title: t('grp.font'), items: [{ id: 'bold', label: t('cmd.bold'), icon: 'bold', command: 'toggleBold', large: true }, { id: 'italic', label: t('cmd.italic'), icon: 'italic', command: 'toggleItalic', large: true }] },
+        { title: t('grp.paragraph'), items: [{ id: 'left', label: 'Left', icon: 'align-left', command: 'align', value: 'left', large: true }, { id: 'center', label: 'Center', icon: 'align-center', command: 'align', value: 'center', large: true }, { id: 'right', label: 'Right', icon: 'align-right', command: 'align', value: 'right', large: true }] },
         { title: t('grp.editing'), items: [{ id: 'autosum', label: 'AutoSum', icon: 'sum', command: 'autoSum', large: true }] },
-        {
-          title: t('grp.export'),
-          items: [
-            { id: 'open-xlsx', label: 'Open .xlsx', icon: 'open', command: 'openFile', large: true },
-            { id: 'save-xlsx', label: 'Save .xlsx', icon: 'save', command: 'saveXlsx', large: true, primary: true },
-            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
-          ],
-        },
+        { title: t('grp.export'), items: [{ id: 'open-xlsx', label: 'Open .xlsx', icon: 'open', command: 'openFile', large: true }, { id: 'save-xlsx', label: 'Save .xlsx', icon: 'save', command: 'saveXlsx', large: true, primary: true }, { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true }] },
       ],
     },
     { id: 'insert', label: t('tab.insert'), groups: [{ title: 'Sheets', items: [{ id: 'add-sheet', label: 'New Sheet', icon: 'plus', command: 'addSheet', large: true }] }] },
-    { id: 'page_layout', label: t('tab.page_layout'), groups: [{ title: t('grp.pageSetup'), items: [{ id: 'print', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true }] }] },
-    {
-      id: 'formulas',
-      label: t('tab.formulas'),
-      groups: [
-        {
-          title: 'Function Library',
-          items: [
-            { id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(A1:A5)', large: true },
-            { id: 'f-avg', label: 'AVERAGE', command: 'insertFormula', value: '=AVERAGE(A1:A5)' },
-            { id: 'f-max', label: 'MAX', command: 'insertFormula', value: '=MAX(A1:A5)' },
-          ],
-        },
-      ],
-    },
-    { id: 'data', label: t('tab.data'), groups: [{ title: 'Tools', items: [{ id: 'clear-cell', label: 'Clear Cell', command: 'clearCell' }] }] },
-    { id: 'review', label: t('tab.review'), groups: [{ title: t('grp.comments'), items: [{ id: 'info', label: 'Local Direct Calc', command: 'noop' }] }] },
-    { id: 'view', label: t('tab.view'), groups: [{ title: t('grp.views'), items: [{ id: 'normal', label: 'Normal Grid', command: 'noop' }] }] },
+    { id: 'formulas', label: t('tab.formulas'), groups: [{ title: 'Functions', items: [{ id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(A1:A5)', large: true }] }] },
   ];
 }
 
@@ -364,56 +353,31 @@ function buildPptTabs(t: (k: string) => string): RibbonTab[] {
       id: 'home',
       label: t('tab.home'),
       groups: [
-        {
-          title: 'Slides',
-          items: [
-            { id: 'new-slide', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true, primary: true },
-            { id: 'dup-slide', label: 'Duplicate', icon: 'copy', command: 'duplicateSlide', large: true },
-          ],
-        },
-        {
-          title: t('grp.export'),
-          items: [
-            { id: 'open-pptx', label: 'Open .pptx', icon: 'open', command: 'openFile', large: true },
-            { id: 'save-pptx', label: 'Save .pptx', icon: 'save', command: 'savePptx', large: true },
-            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
-          ],
-        },
+        { title: 'Slides', items: [{ id: 'new-slide', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true, primary: true }, { id: 'dup-slide', label: 'Duplicate', icon: 'copy', command: 'duplicateSlide', large: true }] },
+        { title: t('grp.export'), items: [{ id: 'open-pptx', label: 'Open .pptx', icon: 'open', command: 'openFile', large: true }, { id: 'save-pptx', label: 'Save .pptx', icon: 'save', command: 'savePptx', large: true }, { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true }] },
       ],
     },
-    { id: 'insert', label: t('tab.insert'), groups: [{ title: 'Slides', items: [{ id: 'new-slide-2', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true }] }] },
-    { id: 'draw', label: t('tab.draw'), groups: [{ title: 'Tools', items: [{ id: 'del-slide', label: 'Delete Slide', command: 'deleteSlide' }] }] },
-    {
-      id: 'design',
-      label: t('tab.design'),
-      groups: [
-        {
-          title: 'Themes',
-          items: [
-            { id: 't-light', label: 'Office Light', command: 'setTheme', value: 'light' },
-            { id: 't-blue', label: 'Corporate Blue', command: 'setTheme', value: 'blue' },
-            { id: 't-dark', label: 'Executive Dark', command: 'setTheme', value: 'dark' },
-            { id: 't-warm', label: 'Warm Accent', command: 'setTheme', value: 'warm' },
-          ],
-        },
-      ],
-    },
-    { id: 'transitions', label: t('tab.transitions'), groups: [{ title: 'Transition', items: [{ id: 'tr-none', label: 'Instant (Zero Lag)', command: 'noop' }] }] },
-    { id: 'animations', label: t('tab.animations'), groups: [{ title: 'Preview', items: [{ id: 'anim', label: 'Fade In', command: 'noop' }] }] },
-    { id: 'slideshow', label: t('tab.slideshow'), groups: [{ title: 'Start Slide Show', items: [{ id: 'play', label: 'From Current (F5)', icon: 'play', command: 'startShow', large: true, primary: true }] }] },
-    { id: 'review', label: t('tab.review'), groups: [{ title: 'Notes', items: [{ id: 'notes', label: 'Speaker Notes Ready', command: 'noop' }] }] },
-    { id: 'view', label: t('tab.view'), groups: [{ title: t('grp.views'), items: [{ id: 'normal', label: 'Normal View', command: 'noop' }] }] },
+    { id: 'design', label: t('tab.design'), groups: [{ title: 'Themes', items: [{ id: 't-light', label: 'Light', command: 'setTheme', value: 'light', large: true }, { id: 't-blue', label: 'Blue', command: 'setTheme', value: 'blue', large: true }, { id: 't-dark', label: 'Dark', command: 'setTheme', value: 'dark', large: true }] }] },
+    { id: 'slideshow', label: t('tab.slideshow'), groups: [{ title: 'Start', items: [{ id: 'play', label: 'Start (F5)', icon: 'play', command: 'startShow', large: true, primary: true }] }] },
   ];
 }
 
-export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordContext = 'none', onSelectTab, onCommand }) => {
+export const Ribbon: React.FC<RibbonProps> = ({
+  module,
+  lang,
+  activeTab,
+  wordContext = 'none',
+  selectionFormat = { fontName: 'Calibri', fontSize: '3', bold: false, italic: false, underline: false, strike: false },
+  onSelectTab,
+  onCommand,
+}) => {
   const t = createTranslator(lang);
   const [collapsed, setCollapsed] = useState(false);
   const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
   const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t) : buildPptTabs(t);
   const accent = module === 'word' ? '#185abd' : module === 'excel' ? '#107c41' : '#c43e1c';
-  const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs[1];
+  const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs.find((tab) => tab.id === 'format') || tabs[1];
 
   const tip = (title: string, desc?: string, shortcut?: string) => ({
     onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
@@ -463,36 +427,19 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
 
       {!collapsed && currentTab && (
         <div className="cusc-ribbon-body-wrap">
-          {module === 'word' && currentTab.id === 'home' ? (
+          {module === 'word' && currentTab.id === 'format' ? (
             <div className="cusc-ribbon-body">
-              {/* Clipboard */}
-              <div className="cusc-ribbon-group">
-                <div className="cusc-ribbon-row">
-                  <button className="cusc-btn large" onClick={() => onCommand('paste')} {...tip(t('cmd.paste'), t('tip.paste'), 'Ctrl+V')}>
-                    <FluentIcon name="paste" size={20} />
-                    <span>{t('cmd.paste')}</span>
-                  </button>
-                  <div className="cusc-ribbon-rows">
-                    <button className="cusc-btn compact" onClick={() => onCommand('cut')} {...tip(t('cmd.cut'), t('tip.cut'), 'Ctrl+X')}>
-                      <FluentIcon name="cut" size={16} />
-                    </button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('copy')} {...tip(t('cmd.copy'), t('tip.copy'), 'Ctrl+C')}>
-                      <FluentIcon name="copy" size={16} />
-                    </button>
-                  </div>
-                  <button className="cusc-btn large" onClick={() => onCommand('formatPainter')} {...tip(t('cmd.painter'), t('tip.painter'))}>
-                    <FluentIcon name="paintbrush" size={20} />
-                    <span>{t('cmd.painter')}</span>
-                  </button>
-                </div>
-                <div className="cusc-ribbon-group-title">{t('grp.clipboard')}</div>
-              </div>
-
-              {/* Font (2-row cluster with Font Color & Highlight Color) */}
+              {/* Font (2-row cluster with Mixed-Font Blank state + Color Pickers) */}
               <div className="cusc-ribbon-group">
                 <div className="cusc-ribbon-rows">
                   <div className="cusc-ribbon-row">
-                    <select className="cusc-select" defaultValue="Calibri" onChange={(e) => onCommand('fontName', e.target.value)}>
+                    <select
+                      className="cusc-select"
+                      style={{ minWidth: 122 }}
+                      value={selectionFormat.fontName}
+                      onChange={(e) => e.target.value && onCommand('fontName', e.target.value)}
+                    >
+                      <option value="">{selectionFormat.fontName === '' ? '— Mixed —' : ''}</option>
                       <option value="Calibri">Calibri</option>
                       <option value="Segoe UI">Segoe UI</option>
                       <option value="Times New Roman">Times New Roman</option>
@@ -500,7 +447,13 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
                       <option value="Georgia">Georgia</option>
                       <option value="Consolas">Consolas</option>
                     </select>
-                    <select className="cusc-select" defaultValue="3" onChange={(e) => onCommand('fontSize', e.target.value)}>
+                    <select
+                      className="cusc-select"
+                      style={{ minWidth: 50 }}
+                      value={selectionFormat.fontSize}
+                      onChange={(e) => e.target.value && onCommand('fontSize', e.target.value)}
+                    >
+                      <option value=""> </option>
                       <option value="1">8</option>
                       <option value="2">10</option>
                       <option value="3">12</option>
@@ -514,17 +467,17 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
                     <button className="cusc-btn compact" onClick={() => onCommand('toggleCase')} {...tip('Change Case', 'UPPERCASE / lowercase')}>Aa</button>
                   </div>
                   <div className="cusc-ribbon-row">
-                    <button className="cusc-btn compact" onClick={() => onCommand('bold')} {...tip(t('cmd.bold'), t('tip.bold'), 'Ctrl+B')}><FluentIcon name="bold" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('italic')} {...tip(t('cmd.italic'), t('tip.italic'), 'Ctrl+I')}><FluentIcon name="italic" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('underline')} {...tip(t('cmd.underline'), t('tip.underline'), 'Ctrl+U')}><FluentIcon name="underline" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('strikeThrough')} {...tip(t('cmd.strike'), t('tip.strike'))}><FluentIcon name="strike" size={16} /></button>
+                    <button className={`cusc-btn compact ${selectionFormat.bold ? 'active-fmt' : ''}`} onClick={() => onCommand('bold')} {...tip(t('cmd.bold'), t('tip.bold'), 'Ctrl+B')}><FluentIcon name="bold" size={16} /></button>
+                    <button className={`cusc-btn compact ${selectionFormat.italic ? 'active-fmt' : ''}`} onClick={() => onCommand('italic')} {...tip(t('cmd.italic'), t('tip.italic'), 'Ctrl+I')}><FluentIcon name="italic" size={16} /></button>
+                    <button className={`cusc-btn compact ${selectionFormat.underline ? 'active-fmt' : ''}`} onClick={() => onCommand('underline')} {...tip(t('cmd.underline'), t('tip.underline'), 'Ctrl+U')}><FluentIcon name="underline" size={16} /></button>
+                    <button className={`cusc-btn compact ${selectionFormat.strike ? 'active-fmt' : ''}`} onClick={() => onCommand('strikeThrough')} {...tip(t('cmd.strike'), t('tip.strike'))}><FluentIcon name="strike" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('superscript')} {...tip(t('cmd.sup'), t('tip.sup'))}><FluentIcon name="sup" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('subscript')} {...tip(t('cmd.sub'), t('tip.sub'))}><FluentIcon name="sub" size={16} /></button>
-                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền chữ (Highlight)' : 'Text Highlight Color', lang === 'vi' ? 'Tô màu nền phía sau chữ.' : 'Highlight text background color.')}>
+                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền chữ (Highlight)' : 'Text Highlight Color')}>
                       <FluentIcon name="highlight" size={15} />
                       <input type="color" defaultValue="#fff59d" onChange={(e) => onCommand('hiliteColor', e.target.value)} />
                     </label>
-                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color', lang === 'vi' ? 'Đổi màu chữ đang chọn.' : 'Change text color.')}>
+                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color')}>
                       <span style={{ borderBottom: '2.5px solid #d13438', lineHeight: 1 }}>A</span>
                       <input type="color" defaultValue="#1f1f1f" onChange={(e) => onCommand('foreColor', e.target.value)} />
                     </label>
@@ -534,7 +487,7 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
                 <div className="cusc-ribbon-group-title">{t('grp.font')}</div>
               </div>
 
-              {/* Paragraph (2-row cluster with Shading Color & Borders) */}
+              {/* Paragraph */}
               <div className="cusc-ribbon-group">
                 <div className="cusc-ribbon-rows">
                   <div className="cusc-ribbon-row">
@@ -550,7 +503,7 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
                     <button className="cusc-btn compact" onClick={() => onCommand('justifyCenter')} {...tip(t('cmd.alignCenter'), t('tip.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('justifyRight')} {...tip(t('cmd.alignRight'), t('tip.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('justifyFull')} {...tip(t('cmd.alignJustify'), t('tip.alignJustify'))}><FluentIcon name="align-justify" size={16} /></button>
-                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền đoạn (Shading)' : 'Paragraph Shading', lang === 'vi' ? 'Tô màu nền cho đoạn văn bản.' : 'Color the background behind text/paragraph.')}>
+                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền đoạn (Shading)' : 'Paragraph Shading')}>
                       <span>🎨</span>
                       <input type="color" defaultValue="#eaf3fc" onChange={(e) => onCommand('paraShading', e.target.value)} />
                     </label>
@@ -560,29 +513,32 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
                 <div className="cusc-ribbon-group-title">{t('grp.paragraph')}</div>
               </div>
 
-              {/* Styles Gallery */}
-              <div className="cusc-ribbon-group">
-                <div className="cusc-style-gallery">
-                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'P')}><span>Normal</span></button>
-                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H1')}><strong style={{ fontSize: 13 }}>Heading 1</strong></button>
-                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H2')}><strong style={{ fontSize: 12, color: '#185abd' }}>Heading 2</strong></button>
-                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H3')}><em>Heading 3</em></button>
-                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'BLOCKQUOTE')}><span>Quote</span></button>
-                </div>
-                <div className="cusc-ribbon-group-title">{t('grp.styles')}</div>
-              </div>
-
-              {/* Editing & File */}
+              {/* Page Setup (Orientation, Margins, Columns) */}
               <div className="cusc-ribbon-group">
                 <div className="cusc-ribbon-row">
-                  <button className="cusc-btn large" onClick={() => onCommand('toggleFindReplace')} {...tip(t('cmd.find'), t('tip.find'), 'Ctrl+H')}>
-                    <FluentIcon name="search" size={20} />
-                    <span>{t('cmd.find')}</span>
+                  <button className="cusc-btn large" onClick={() => onCommand('setOrientation', 'portrait')} {...tip('Portrait', 'Vertical A4 page')}>
+                    <FluentIcon name="page-break" size={18} />
+                    <span>{lang === 'vi' ? 'Dọc' : 'Portrait'}</span>
                   </button>
-                  <button className="cusc-btn large" onClick={() => onCommand('openFile')} {...tip(t('cmd.openDocx'), t('tip.openDocx'))}>
-                    <FluentIcon name="open" size={20} />
-                    <span>{t('cmd.openDocx')}</span>
+                  <button className="cusc-btn large" onClick={() => onCommand('setOrientation', 'landscape')} {...tip('Landscape', 'Horizontal A4 page')}>
+                    <FluentIcon name="columns" size={18} />
+                    <span>{lang === 'vi' ? 'Ngang' : 'Landscape'}</span>
                   </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('setMargins', 'narrow')} {...tip('Narrow Margins')}>
+                    <FluentIcon name="margins" size={18} />
+                    <span>Narrow</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('setMargins', 'normal')} {...tip('Normal Margins')}>
+                    <FluentIcon name="margins" size={18} />
+                    <span>Normal</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.pageSetup')}</div>
+              </div>
+
+              {/* Quick Export */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
                   <button className="cusc-btn large primary" onClick={() => onCommand('saveDocx')} {...tip(t('cmd.saveDocx'), t('tip.saveDocx'))}>
                     <FluentIcon name="save" size={20} />
                     <span>{t('cmd.saveDocx')}</span>
@@ -596,7 +552,7 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
                     <span>{t('cmd.exportPdf')}</span>
                   </button>
                 </div>
-                <div className="cusc-ribbon-group-title">{t('grp.editing')} &amp; {t('grp.export')}</div>
+                <div className="cusc-ribbon-group-title">{t('grp.export')}</div>
               </div>
             </div>
           ) : (
@@ -622,7 +578,6 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
             </div>
           )}
 
-          {/* MS Office bottom-right Ribbon collapse button */}
           <button
             className="cusc-ribbon-collapse-br"
             title={t('ribbon.collapse')}
