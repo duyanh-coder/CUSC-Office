@@ -5,7 +5,6 @@ import {
   CuscLogoIcon,
   ExcelBadgeIcon,
   FluentIcon,
-  HomeTabIcon,
   PowerPointBadgeIcon,
   WordBadgeIcon,
 } from './icons/Office2024Icons';
@@ -90,10 +89,9 @@ export const App: React.FC = () => {
 
   const handleWordContextChange = (ctx: WordContextType) => {
     setWordContext(ctx);
-    if (ctx === 'table') setActiveRibbonTab('ctx-table');
-    else if (ctx === 'image') setActiveRibbonTab('ctx-image');
-    else if (ctx === 'shape') setActiveRibbonTab('ctx-shape');
-    else if (activeRibbonTab.startsWith('ctx-')) setActiveRibbonTab('home');
+    if (ctx === 'none' && activeRibbonTab.startsWith('ctx-')) {
+      setActiveRibbonTab('home');
+    }
   };
   const handleRibbonSelect = (tabId: string) => {
     if (tabId === 'file') {
@@ -233,7 +231,7 @@ export const App: React.FC = () => {
           onClick={() => setActiveId('home')}
           style={{ padding: '0 10px' }}
         >
-          <HomeTabIcon size={15} />
+          <span style={{ fontSize: 15, lineHeight: 1 }}>🏠</span>
         </div>
         {tabs.map((tab) => (
           <div

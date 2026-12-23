@@ -401,7 +401,16 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordCon
   });
 
   return (
-    <div className="cusc-ribbon" style={{ ['--active-accent' as string]: accent }}>
+    <div
+      className="cusc-ribbon"
+      style={{ ['--active-accent' as string]: accent }}
+      onMouseDown={(e) => {
+        const tag = (e.target as HTMLElement).tagName;
+        if (tag !== 'SELECT' && tag !== 'OPTION' && tag !== 'INPUT') {
+          e.preventDefault();
+        }
+      }}
+    >
       <div className="cusc-ribbon-tabs">
         {tabs.map((tab) => (
           <button

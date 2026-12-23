@@ -38,6 +38,25 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     const activeCellRef = useRef<HTMLTableCellElement | null>(null);
     const activeImgRef = useRef<HTMLImageElement | null>(null);
     const activeShapeRef = useRef<HTMLElement | null>(null);
+    const savedRangeRef = useRef<Range | null>(null);
+
+    const saveSelection = () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && editorRef.current?.contains(sel.anchorNode)) {
+        savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+      }
+    };
+
+    const restoreSelection = () => {
+      editorRef.current?.focus();
+      if (savedRangeRef.current) {
+        const sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(savedRangeRef.current);
+        }
+      }
+    };
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -577,8 +596,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         case 'noop':
           return;
         default:
-          el.focus();
+          restoreSelection();
           document.execCommand(cmd, false, value);
+          saveSelection();
           refreshHeadingsAndStats();
           onDirty?.();
       }
@@ -714,7 +734,11 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               contentEditable={!settings.readMode}
               spellCheck={spellCheck}
               suppressContentEditableWarning
+              onKeyUp={saveSelection}
+              onMouseUp={saveSelection}
+              onBlur={saveSelection}
               onClick={(e) => {
+                saveSelection();
                 const target = e.target as HTMLElement;
                 const cell = target.closest('td, th') as HTMLTableCellElement | null;
                 const img = target.closest('img') as HTMLImageElement | null;
