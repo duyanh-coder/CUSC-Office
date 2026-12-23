@@ -1,5 +1,22 @@
 import React from 'react';
 
+export const CuscLogoIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
+  <svg width={size} height={size} viewBox="0 0 28 28" fill="none">
+    <rect x="0" y="0" width="28" height="28" rx="6" fill="#FFFFFF" />
+    <path d="M13 3L4 23H22L19 19H9.5L13.5 10.5L16 16H19.5L13 3Z" fill="#DFB278" />
+    <text x="14.5" y="19.5" textAnchor="middle" fill="#104E9B" fontSize="8.5" fontWeight="900" fontFamily="Georgia, serif">
+      CUSC
+    </text>
+  </svg>
+);
+
+export const HomeTabIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 10.5 12 3l9 7.5" />
+    <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+  </svg>
+);
+
 export const WordBadgeIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <rect x="2" y="3" width="20" height="18" rx="3" fill="#185ABD" />

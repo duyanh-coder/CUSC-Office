@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
 import {
+  CuscLogoIcon,
   ExcelBadgeIcon,
   FluentIcon,
+  HomeTabIcon,
   PowerPointBadgeIcon,
   WordBadgeIcon,
 } from './icons/Office2024Icons';
@@ -147,6 +149,10 @@ export const App: React.FC = () => {
     <div className="cusc-shell">
       <header className={`cusc-titlebar theme-${currentModule}`}>
         <div className="cusc-qat">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, marginRight: 6 }}>
+            <CuscLogoIcon size={24} />
+            <span style={{ fontWeight: 700, fontSize: 13.5, letterSpacing: '0.4px' }}>CUSC OFFICE</span>
+          </span>
           {currentTab && (
             <>
               <button
@@ -171,8 +177,8 @@ export const App: React.FC = () => {
               </button>
             </>
           )}
-          <span className="cusc-doc-title">
-            {currentTab ? `${currentTab.title}${currentTab.dirty ? ' *' : ''} — CUSC Office` : 'CUSC Office 2024'}
+          <span className="cusc-doc-title" style={{ opacity: 0.9, fontWeight: 500 }}>
+            {currentTab ? `|  ${currentTab.title}${currentTab.dirty ? ' *' : ''}` : ''}
           </span>
         </div>
 
@@ -216,9 +222,11 @@ export const App: React.FC = () => {
       <div className="cusc-doctabs">
         <div
           className={`cusc-doctab ${activeId === 'home' ? 'active' : ''}`}
+          title={t('app.hub')}
           onClick={() => setActiveId('home')}
+          style={{ padding: '0 10px' }}
         >
-          <span>🏠 {t('app.hub')}</span>
+          <HomeTabIcon size={15} />
         </div>
         {tabs.map((tab) => (
           <div
