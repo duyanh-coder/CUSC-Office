@@ -792,6 +792,62 @@ html, body, #root {
 .cusc-img-handle.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
 .cusc-img-handle.w  { top: calc(50% - 4.5px); left: -5px; cursor: ew-resize; }
 
+/* Direct Crop L-Brackets & Edge Bars (MS Office style) */
+.cusc-crop-box {
+  position: fixed;
+  z-index: 9410;
+  border: 1px dashed #222;
+  pointer-events: none;
+}
+
+.cusc-crop-handle {
+  position: absolute;
+  pointer-events: auto;
+  background: #1f1f1f;
+}
+
+.cusc-crop-handle.n  { top: -3px; left: calc(50% - 10px); width: 20px; height: 4px; cursor: ns-resize; }
+.cusc-crop-handle.s  { bottom: -3px; left: calc(50% - 10px); width: 20px; height: 4px; cursor: ns-resize; }
+.cusc-crop-handle.w  { left: -3px; top: calc(50% - 10px); width: 4px; height: 20px; cursor: ew-resize; }
+.cusc-crop-handle.e  { right: -3px; top: calc(50% - 10px); width: 4px; height: 20px; cursor: ew-resize; }
+
+.cusc-crop-handle.nw { top: -3px; left: -3px; width: 12px; height: 12px; background: transparent; border-top: 4px solid #1f1f1f; border-left: 4px solid #1f1f1f; cursor: nwse-resize; }
+.cusc-crop-handle.ne { top: -3px; right: -3px; width: 12px; height: 12px; background: transparent; border-top: 4px solid #1f1f1f; border-right: 4px solid #1f1f1f; cursor: nesw-resize; }
+.cusc-crop-handle.sw { bottom: -3px; left: -3px; width: 12px; height: 12px; background: transparent; border-bottom: 4px solid #1f1f1f; border-left: 4px solid #1f1f1f; cursor: nesw-resize; }
+.cusc-crop-handle.se { bottom: -3px; right: -3px; width: 12px; height: 12px; background: transparent; border-bottom: 4px solid #1f1f1f; border-right: 4px solid #1f1f1f; cursor: nwse-resize; }
+
+/* Numeric Mixer Panel (-100 < 0 < +100) */
+.cusc-mixer-panel {
+  position: fixed;
+  z-index: 9600;
+  width: 270px;
+  background: #ffffff;
+  border: 1px solid #c8c8c8;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  padding: 12px 14px;
+}
+
+.cusc-mixer-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.cusc-mixer-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  color: #333;
+}
+
+.cusc-mixer-row input[type='range'] {
+  width: 100%;
+  accent-color: #185abd;
+}
+
 .cusc-btn.active-fmt {
   background: #dce8f8;
   border-color: #9dc0ee;

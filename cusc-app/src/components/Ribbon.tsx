@@ -287,10 +287,10 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: lang === 'vi' ? 'Sáng tối & Tương phản' : 'Brightness & Contrast',
           items: [
+            { id: 'img-mixer', label: 'Mixer (-100..100)', icon: 'paintbrush', command: 'imageToggleMixer', large: true, primary: true },
             { id: 'img-br-up', label: 'Bright +', icon: 'highlight', command: 'imageAdjust', value: 'bright+', large: true },
             { id: 'img-br-dn', label: 'Bright -', icon: 'highlight', command: 'imageAdjust', value: 'bright-', large: true },
             { id: 'img-ct-up', label: 'Contrast +', icon: 'paintbrush', command: 'imageAdjust', value: 'contrast+', large: true },
-            { id: 'img-ct-dn', label: 'Contrast -', icon: 'paintbrush', command: 'imageAdjust', value: 'contrast-', large: true },
             { id: 'img-rst', label: 'Reset', icon: 'eraser', command: 'imageAdjust', value: 'reset', large: true },
           ],
         },

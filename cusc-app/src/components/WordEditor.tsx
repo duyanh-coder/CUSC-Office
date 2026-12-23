@@ -169,7 +169,34 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [imgRect, setImgRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [showCropBar, setShowCropBar] = useState(false);
   const [cropInset, setCropInset] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
+  const [showMixer, setShowMixer] = useState(false);
+  const [imgMixer, setImgMixer] = useState({ brightness: 0, contrast: 0, saturate: 0 });
   const [showHelpModal, setShowHelpModal] = useState(false);
+
+  const syncImgOverlay = () => {
+    const img = activeImgRef.current;
+    if (!img || !document.body.contains(img)) {
+      setImgRect(null);
+      setImgFloatPos(null);
+      return;
+    }
+    const r = img.getBoundingClientRect();
+    setImgRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    setImgFloatPos({ x: Math.max(12, r.left), y: Math.max(60, r.top - 42) });
+  };
+
+  useEffect(() => {
+    const scroller = scrollWrapRef.current;
+    const onScrollOrResize = () => {
+      if (activeImgRef.current) syncImgOverlay();
+    };
+    scroller?.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize);
+    return () => {
+      scroller?.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, []);
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
@@ -658,24 +685,26 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         case 'imageToggleCrop':
           setShowCropBar((v) => !v);
           return;
+        case 'imageToggleMixer':
+          setShowMixer((v) => !v);
+          return;
         case 'imageAdjust':
           if (activeImgRef.current && value) {
             const img = activeImgRef.current;
-            let br = Number(img.dataset.bright || '100');
-            let ct = Number(img.dataset.contrast || '100');
-            if (value === 'bright+') br = Math.min(200, br + 15);
-            if (value === 'bright-') br = Math.max(40, br - 15);
-            if (value === 'contrast+') ct = Math.min(200, ct + 15);
-            if (value === 'contrast-') ct = Math.max(40, ct - 15);
+            const next = { ...imgMixer };
+            if (value === 'bright+') next.brightness = Math.min(100, next.brightness + 15);
+            if (value === 'bright-') next.brightness = Math.max(-100, next.brightness - 15);
+            if (value === 'contrast+') next.contrast = Math.min(100, next.contrast + 15);
+            if (value === 'contrast-') next.contrast = Math.max(-100, next.contrast - 15);
             if (value === 'reset') {
-              br = 100;
-              ct = 100;
+              next.brightness = 0;
+              next.contrast = 0;
+              next.saturate = 0;
               img.style.clipPath = '';
               setCropInset({ top: 0, right: 0, bottom: 0, left: 0 });
             }
-            img.dataset.bright = String(br);
-            img.dataset.contrast = String(ct);
-            img.style.filter = `brightness(${br}%) contrast(${ct}%)`;
+            setImgMixer(next);
+            img.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
             pushHistory();
             onDirty?.();
           }
@@ -1001,13 +1030,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 activeImgRef.current = img;
                 activeShapeRef.current = shape;
                 if (img) {
-                  const r = img.getBoundingClientRect();
-                  setImgFloatPos({ x: Math.max(12, r.left), y: Math.max(60, r.top - 42) });
-                  setImgRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+                  syncImgOverlay();
                 } else {
                   setImgFloatPos(null);
                   setImgRect(null);
                   setShowCropBar(false);
+                  setShowMixer(false);
                 }
                 if (cell) onContextChange?.('table');
                 else if (img) onContextChange?.('image');
@@ -1099,7 +1127,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         </div>
       </div>
 
-      {imgRect && activeImgRef.current && (
+      {imgRect && activeImgRef.current && !showCropBar && (
         <div
           className="cusc-img-selection-box"
           style={{ left: imgRect.left, top: imgRect.top, width: imgRect.width, height: imgRect.height }}
@@ -1119,9 +1147,54 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   const delta = dir.includes('w') ? startX - ev.clientX : ev.clientX - startX;
                   const nextW = Math.max(40, Math.min(720, startW + delta));
                   img.style.width = `${Math.round(nextW)}px`;
-                  const nr = img.getBoundingClientRect();
-                  setImgRect({ left: nr.left, top: nr.top, width: nr.width, height: nr.height });
-                  setImgFloatPos({ x: Math.max(12, nr.left), y: Math.max(60, nr.top - 42) });
+                  syncImgOverlay();
+                };
+                const onUp = () => {
+                  window.removeEventListener('mousemove', onMove);
+                  window.removeEventListener('mouseup', onUp);
+                  pushHistory();
+                  onDirty?.();
+                };
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {imgRect && activeImgRef.current && showCropBar && (
+        <div
+          className="cusc-crop-box"
+          style={{
+            left: imgRect.left + (imgRect.width * cropInset.left) / 100,
+            top: imgRect.top + (imgRect.height * cropInset.top) / 100,
+            width: Math.max(20, imgRect.width * (1 - (cropInset.left + cropInset.right) / 100)),
+            height: Math.max(20, imgRect.height * (1 - (cropInset.top + cropInset.bottom) / 100)),
+          }}
+        >
+          {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map((dir) => (
+            <div
+              key={dir}
+              className={`cusc-crop-handle ${dir}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const img = activeImgRef.current;
+                if (!img || !imgRect) return;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const startCrop = { ...cropInset };
+                const onMove = (ev: MouseEvent) => {
+                  const dxPct = ((ev.clientX - startX) / Math.max(1, imgRect.width)) * 100;
+                  const dyPct = ((ev.clientY - startY) / Math.max(1, imgRect.height)) * 100;
+                  const next = { ...startCrop };
+                  if (dir.includes('n')) next.top = Math.max(0, Math.min(45, Math.round(startCrop.top + dyPct)));
+                  if (dir.includes('s')) next.bottom = Math.max(0, Math.min(45, Math.round(startCrop.bottom - dyPct)));
+                  if (dir.includes('w')) next.left = Math.max(0, Math.min(45, Math.round(startCrop.left + dxPct)));
+                  if (dir.includes('e')) next.right = Math.max(0, Math.min(45, Math.round(startCrop.right - dxPct)));
+                  setCropInset(next);
+                  img.style.clipPath = `inset(${next.top}% ${next.right}% ${next.bottom}% ${next.left}%)`;
                 };
                 const onUp = () => {
                   window.removeEventListener('mousemove', onMove);
@@ -1139,15 +1212,17 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
       {imgFloatPos && activeImgRef.current && (
         <div className="cusc-img-floatbar" style={{ left: imgFloatPos.x, top: imgFloatPos.y }} onMouseDown={(e) => e.preventDefault()}>
-          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '25%'; }}>25%</button>
-          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '50%'; }}>50%</button>
-          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) activeImgRef.current.style.width = '100%'; }}>100%</button>
-          <button className="cusc-btn compact" onClick={() => setShowCropBar((v) => !v)}>✂ Crop</button>
+          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) { activeImgRef.current.style.width = '25%'; syncImgOverlay(); } }}>25%</button>
+          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) { activeImgRef.current.style.width = '50%'; syncImgOverlay(); } }}>50%</button>
+          <button className="cusc-btn compact" onClick={() => { if (activeImgRef.current) { activeImgRef.current.style.width = '100%'; syncImgOverlay(); } }}>100%</button>
+          <button className={`cusc-btn compact ${showCropBar ? 'active-fmt' : ''}`} onClick={() => setShowCropBar((v) => !v)}>✂ Crop</button>
+          <button className={`cusc-btn compact ${showMixer ? 'active-fmt' : ''}`} onClick={() => setShowMixer((v) => !v)}>🎛 Mixer</button>
           <button className="cusc-btn compact" onClick={() => {
             if (activeImgRef.current) {
               const next = (Number(activeImgRef.current.dataset.rot || '0') + 90) % 360;
               activeImgRef.current.dataset.rot = String(next);
               activeImgRef.current.style.transform = `rotate(${next}deg)`;
+              syncImgOverlay();
               pushHistory();
             }
           }}>↻ 90°</button>
@@ -1157,36 +1232,58 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             setImgFloatPos(null);
             setImgRect(null);
             setShowCropBar(false);
+            setShowMixer(false);
             pushHistory();
             onContextChange?.('none');
           }}>🗑</button>
         </div>
       )}
 
-      {showCropBar && activeImgRef.current && (
-        <div className="cusc-img-floatbar" style={{ left: imgFloatPos?.x ?? 40, top: (imgFloatPos?.y ?? 100) + 34 }}>
-          <span style={{ fontSize: 11, fontWeight: 600 }}>Crop (%):</span>
-          {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
-            <label key={side} style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              {side[0].toUpperCase()}:
+      {showMixer && activeImgRef.current && (
+        <div
+          className="cusc-mixer-panel"
+          style={{ left: Math.min((imgFloatPos?.x ?? 40), window.innerWidth - 290), top: (imgFloatPos?.y ?? 100) + 38 }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <strong style={{ fontSize: 12.5 }}>Image Adjustments (-100 .. 0 .. +100)</strong>
+            <button className="cusc-doctab-close" onClick={() => setShowMixer(false)}>×</button>
+          </div>
+          {(['brightness', 'contrast', 'saturate'] as const).map((key) => (
+            <div key={key} className="cusc-mixer-row">
+              <div className="cusc-mixer-row-head">
+                <span style={{ textTransform: 'capitalize' }}>{key === 'saturate' ? 'Saturation' : key}</span>
+                <span>{imgMixer[key] > 0 ? `+${imgMixer[key]}` : imgMixer[key]}</span>
+              </div>
               <input
-                type="number"
-                min={0}
-                max={45}
-                value={cropInset[side]}
-                style={{ width: 42, fontSize: 11 }}
+                type="range"
+                min={-100}
+                max={100}
+                step={1}
+                value={imgMixer[key]}
                 onChange={(e) => {
-                  const val = Math.max(0, Math.min(45, Number(e.target.value) || 0));
-                  const next = { ...cropInset, [side]: val };
-                  setCropInset(next);
+                  const next = { ...imgMixer, [key]: Number(e.target.value) };
+                  setImgMixer(next);
                   if (activeImgRef.current) {
-                    activeImgRef.current.style.clipPath = `inset(${next.top}% ${next.right}% ${next.bottom}% ${next.left}%)`;
+                    activeImgRef.current.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
                   }
                 }}
+                onMouseUp={() => { pushHistory(); onDirty?.(); }}
               />
-            </label>
+            </div>
           ))}
-          <button className="cusc-btn compact" onClick={() => { setShowCropBar(false); pushHistory(); }}>OK</button>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+            <button
+              className="cusc-btn compact"
+              onClick={() => {
+                setImgMixer({ brightness: 0, contrast: 0, saturate: 0 });
+                if (activeImgRef.current) activeImgRef.current.style.filter = '';
+                pushHistory();
+              }}
+            >
+              Reset (0)
+            </button>
+            <button className="cusc-btn primary compact" onClick={() => setShowMixer(false)}>OK</button>
+          </div>
         </div>
       )}
 
