@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo } from './types';
+import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
 import {
   ExcelBadgeIcon,
@@ -21,6 +21,7 @@ export const App: React.FC = () => {
   ]);
   const [activeId, setActiveId] = useState<string>('home');
   const [activeRibbonTab, setActiveRibbonTab] = useState('home');
+  const [wordContext, setWordContext] = useState<WordContextType>('none');
   const [statusText, setStatusText] = useState('CUSC Office Ready | Ultra-lightweight Mode');
   const [searchQuery, setSearchQuery] = useState('');
   const [recentFiles, setRecentFiles] = useState<LocalFileInfo[]>([]);
@@ -85,6 +86,13 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleWordContextChange = (ctx: WordContextType) => {
+    setWordContext(ctx);
+    if (ctx === 'table') setActiveRibbonTab('ctx-table');
+    else if (ctx === 'image') setActiveRibbonTab('ctx-image');
+    else if (ctx === 'shape') setActiveRibbonTab('ctx-shape');
+    else if (activeRibbonTab.startsWith('ctx-')) setActiveRibbonTab('home');
+  };
   const handleRibbonSelect = (tabId: string) => {
     if (tabId === 'file') {
       setActiveId('home');
@@ -243,6 +251,7 @@ export const App: React.FC = () => {
           module={currentTab.module}
           lang={lang}
           activeTab={activeRibbonTab}
+          wordContext={currentTab.module === 'word' ? wordContext : 'none'}
           onSelectTab={handleRibbonSelect}
           onCommand={handleCommand}
         />
@@ -278,6 +287,7 @@ export const App: React.FC = () => {
                 docTitle={tab.title}
                 lang={lang}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
+                onContextChange={(ctx) => activeId === tab.id && handleWordContextChange(ctx)}
                 onDirty={() => markDirty(tab.id)}
               />
             )}

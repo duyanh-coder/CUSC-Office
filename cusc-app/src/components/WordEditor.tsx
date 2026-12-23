@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
-import { Lang, WordPageSettings } from '../types';
+import { Lang, WordContextType, WordPageSettings } from '../types';
 import { createTranslator } from '../i18n/translations';
 
 export interface WordEditorHandle {
@@ -13,6 +13,7 @@ interface WordEditorProps {
   docTitle: string;
   lang: Lang;
   onStatsChange: (stats: string) => void;
+  onContextChange?: (ctx: WordContextType) => void;
   onDirty?: () => void;
 }
 
@@ -31,8 +32,12 @@ const MARGIN_PX: Record<WordPageSettings['margins'], string> = {
 
 const SYMBOLS = ['©', '®', '™', '₫', '€', '£', '±', '×', '÷', '≤', '≥', '≠', '→', '★', '✓'];
 
-export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({ docTitle, lang, onStatsChange, onDirty }, ref) => {
-  const t = createTranslator(lang);
+export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
+  ({ docTitle, lang, onStatsChange, onContextChange, onDirty }, ref) => {
+    const t = createTranslator(lang);
+    const activeCellRef = useRef<HTMLTableCellElement | null>(null);
+    const activeImgRef = useRef<HTMLImageElement | null>(null);
+    const activeShapeRef = useRef<HTMLElement | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -387,8 +392,125 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
           document.execCommand(
             'insertHTML',
             false,
-            '<div style="display:inline-block;padding:12px 24px;background:#e8f1fb;border:2px solid #185abd;border-radius:8px;margin:8px 0;font-weight:600;color:#103f91;">Shape Box</div><p></p>'
+            '<div class="cusc-shape" style="display:inline-block;padding:12px 24px;background:#e8f1fb;border:2px solid #185abd;border-radius:8px;margin:8px 0;font-weight:600;color:#103f91;">Shape Box</div><p></p>'
           );
+          return;
+        case 'paraShading': {
+          const sel = window.getSelection();
+          const anchor = sel?.anchorNode;
+          const block = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest('p, h1, h2, h3, div, blockquote') as HTMLElement | null;
+          if (block && el.contains(block) && block !== el && value) {
+            block.style.backgroundColor = value;
+          } else if (value) {
+            el.focus();
+            document.execCommand('hiliteColor', false, value);
+          }
+          return;
+        }
+        case 'tableAddRowAbove':
+        case 'tableAddRowBelow': {
+          const cell = activeCellRef.current;
+          const row = cell?.closest('tr');
+          const tbl = cell?.closest('table');
+          if (row && tbl) {
+            const newRow = row.cloneNode(true) as HTMLTableRowElement;
+            newRow.querySelectorAll('td, th').forEach((c) => (c.innerHTML = '&nbsp;'));
+            if (cmd === 'tableAddRowAbove') row.parentNode?.insertBefore(newRow, row);
+            else row.parentNode?.insertBefore(newRow, row.nextSibling);
+            onDirty?.();
+          }
+          return;
+        }
+        case 'tableAddColRight': {
+          const cell = activeCellRef.current;
+          const tbl = cell?.closest('table');
+          if (cell && tbl) {
+            const idx = cell.cellIndex;
+            tbl.querySelectorAll('tr').forEach((tr) => {
+              const newCell = tr.insertCell(idx + 1);
+              newCell.innerHTML = '&nbsp;';
+              newCell.style.border = '1px solid #8a8a8a';
+            });
+            onDirty?.();
+          }
+          return;
+        }
+        case 'tableDelRow': {
+          const row = activeCellRef.current?.closest('tr');
+          if (row) {
+            row.remove();
+            onContextChange?.('none');
+            onDirty?.();
+          }
+          return;
+        }
+        case 'tableDelete': {
+          const tbl = activeCellRef.current?.closest('table');
+          if (tbl) {
+            tbl.remove();
+            activeCellRef.current = null;
+            onContextChange?.('none');
+            onDirty?.();
+          }
+          return;
+        }
+        case 'tableCellBg':
+          if (activeCellRef.current && value) {
+            activeCellRef.current.style.backgroundColor = value;
+            onDirty?.();
+          }
+          return;
+        case 'tableToggleBorders': {
+          const tbl = activeCellRef.current?.closest('table');
+          if (tbl) {
+            tbl.querySelectorAll('td, th').forEach((c) => {
+              const ce = c as HTMLElement;
+              ce.style.border = ce.style.border === 'none' ? '1px solid #8a8a8a' : 'none';
+            });
+            onDirty?.();
+          }
+          return;
+        }
+        case 'imageResize':
+          if (activeImgRef.current && value) {
+            activeImgRef.current.style.width = value;
+            onDirty?.();
+          }
+          return;
+        case 'imageAlign':
+          if (activeImgRef.current && value) {
+            activeImgRef.current.style.display = 'block';
+            activeImgRef.current.style.margin = value === 'center' ? '8px auto' : value === 'right' ? '8px 0 8px auto' : '8px auto 8px 0';
+            onDirty?.();
+          }
+          return;
+        case 'imageToggleBorder':
+          if (activeImgRef.current) {
+            activeImgRef.current.style.border = activeImgRef.current.style.border ? '' : '2px solid #185abd';
+            onDirty?.();
+          }
+          return;
+        case 'imageDelete':
+          if (activeImgRef.current) {
+            activeImgRef.current.remove();
+            activeImgRef.current = null;
+            onContextChange?.('none');
+            onDirty?.();
+          }
+          return;
+        case 'shapeFill':
+          if (activeShapeRef.current && value) {
+            activeShapeRef.current.style.backgroundColor = value;
+            onDirty?.();
+          }
+          return;
+        case 'shapeDelete':
+          if (activeShapeRef.current) {
+            activeShapeRef.current.remove();
+            activeShapeRef.current = null;
+            onContextChange?.('none');
+            onDirty?.();
+          }
           return;
         case 'insertChartPlaceholder':
           el.focus();
@@ -570,6 +692,19 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
               contentEditable={!settings.readMode}
               spellCheck={spellCheck}
               suppressContentEditableWarning
+              onClick={(e) => {
+                const target = e.target as HTMLElement;
+                const cell = target.closest('td, th') as HTMLTableCellElement | null;
+                const img = target.closest('img') as HTMLImageElement | null;
+                const shape = target.closest('.cusc-shape') as HTMLElement | null;
+                activeCellRef.current = cell;
+                activeImgRef.current = img;
+                activeShapeRef.current = shape;
+                if (cell) onContextChange?.('table');
+                else if (img) onContextChange?.('image');
+                else if (shape) onContextChange?.('shape');
+                else onContextChange?.('none');
+              }}
               onInput={() => {
                 refreshHeadingsAndStats();
                 onDirty?.();

@@ -1,6 +1,7 @@
 export type AppModule = 'home' | 'word' | 'excel' | 'powerpoint';
 export type EditorModule = Exclude<AppModule, 'home'>;
 export type Lang = 'en' | 'vi';
+export type WordContextType = 'none' | 'table' | 'image' | 'shape';
 
 export interface DocumentTab {
   id: string;

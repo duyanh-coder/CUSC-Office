@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { EditorModule, Lang, RibbonGroupItem, RibbonTab } from '../types';
+import { EditorModule, Lang, RibbonGroupItem, RibbonTab, WordContextType } from '../types';
 import { FluentIcon } from '../icons/Office2024Icons';
 import { createTranslator } from '../i18n/translations';
 
@@ -7,85 +7,15 @@ interface RibbonProps {
   module: EditorModule;
   lang: Lang;
   activeTab: string;
+  wordContext?: WordContextType;
   onSelectTab: (tabId: string) => void;
   onCommand: (cmd: string, value?: string) => void;
 }
 
-function buildWordTabs(t: (k: string) => string): RibbonTab[] {
-  return [
+function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, lang: Lang): RibbonTab[] {
+  const base: RibbonTab[] = [
     { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
-    {
-      id: 'home',
-      label: t('tab.home'),
-      groups: [
-        {
-          title: t('grp.clipboard'),
-          items: [
-            { id: 'paste', label: t('cmd.paste'), icon: 'paste', command: 'paste', large: true, shortcut: 'Ctrl+V', tooltipTitle: t('cmd.paste'), tooltipDesc: t('tip.paste') },
-            { id: 'cut', label: '', icon: 'cut', command: 'cut', compact: true, shortcut: 'Ctrl+X', tooltipTitle: t('cmd.cut'), tooltipDesc: t('tip.cut') },
-            { id: 'copy', label: '', icon: 'copy', command: 'copy', compact: true, shortcut: 'Ctrl+C', tooltipTitle: t('cmd.copy'), tooltipDesc: t('tip.copy') },
-            { id: 'painter', label: t('cmd.painter'), icon: 'paintbrush', command: 'formatPainter', large: true, tooltipTitle: t('cmd.painter'), tooltipDesc: t('tip.painter') },
-          ],
-        },
-        {
-          title: t('grp.font'),
-          items: [
-            { id: 'bold', label: '', icon: 'bold', command: 'bold', compact: true, shortcut: 'Ctrl+B', tooltipTitle: t('cmd.bold'), tooltipDesc: t('tip.bold') },
-            { id: 'italic', label: '', icon: 'italic', command: 'italic', compact: true, shortcut: 'Ctrl+I', tooltipTitle: t('cmd.italic'), tooltipDesc: t('tip.italic') },
-            { id: 'underline', label: '', icon: 'underline', command: 'underline', compact: true, shortcut: 'Ctrl+U', tooltipTitle: t('cmd.underline'), tooltipDesc: t('tip.underline') },
-            { id: 'strike', label: '', icon: 'strike', command: 'strikeThrough', compact: true, tooltipTitle: t('cmd.strike'), tooltipDesc: t('tip.strike') },
-            { id: 'sub', label: '', icon: 'sub', command: 'subscript', compact: true, tooltipTitle: t('cmd.sub'), tooltipDesc: t('tip.sub') },
-            { id: 'sup', label: '', icon: 'sup', command: 'superscript', compact: true, tooltipTitle: t('cmd.sup'), tooltipDesc: t('tip.sup') },
-            { id: 'grow', label: 'A+', command: 'growFont', compact: true, tooltipTitle: t('cmd.grow'), tooltipDesc: t('tip.grow') },
-            { id: 'shrink', label: 'A-', command: 'shrinkFont', compact: true, tooltipTitle: t('cmd.shrink'), tooltipDesc: t('tip.shrink') },
-            { id: 'case', label: 'Aa', command: 'toggleCase', compact: true, tooltipTitle: 'Change Case', tooltipDesc: 'Toggle UPPERCASE / lowercase / Title Case.' },
-            { id: 'hl', label: '', icon: 'highlight', command: 'hiliteColor', value: '#fff59d', compact: true, tooltipTitle: 'Highlight', tooltipDesc: 'Highlight selected text.' },
-            { id: 'clear-fmt', label: '', icon: 'eraser', command: 'removeFormat', compact: true, tooltipTitle: t('cmd.clearFmt'), tooltipDesc: t('tip.clearFmt') },
-          ],
-        },
-        {
-          title: t('grp.paragraph'),
-          items: [
-            { id: 'ul', label: '', icon: 'list-ul', command: 'insertUnorderedList', compact: true, tooltipTitle: t('cmd.ul'), tooltipDesc: t('tip.ul') },
-            { id: 'ol', label: '', icon: 'list-ol', command: 'insertOrderedList', compact: true, tooltipTitle: t('cmd.ol'), tooltipDesc: t('tip.ol') },
-            { id: 'outdent', label: '', icon: 'indent-dec', command: 'outdent', compact: true, tooltipTitle: t('cmd.outdent'), tooltipDesc: t('tip.outdent') },
-            { id: 'indent', label: '', icon: 'indent-inc', command: 'indent', compact: true, tooltipTitle: t('cmd.indent'), tooltipDesc: t('tip.indent') },
-            { id: 'left', label: '', icon: 'align-left', command: 'justifyLeft', compact: true, tooltipTitle: t('cmd.alignLeft'), tooltipDesc: t('tip.alignLeft') },
-            { id: 'center', label: '', icon: 'align-center', command: 'justifyCenter', compact: true, tooltipTitle: t('cmd.alignCenter'), tooltipDesc: t('tip.alignCenter') },
-            { id: 'right', label: '', icon: 'align-right', command: 'justifyRight', compact: true, tooltipTitle: t('cmd.alignRight'), tooltipDesc: t('tip.alignRight') },
-            { id: 'justify', label: '', icon: 'align-justify', command: 'justifyFull', compact: true, tooltipTitle: t('cmd.alignJustify'), tooltipDesc: t('tip.alignJustify') },
-            { id: 'ls', label: '1.5×', icon: 'line-spacing', command: 'cycleLineSpacing', compact: true, tooltipTitle: t('cmd.lineSpacing'), tooltipDesc: t('tip.lineSpacing') },
-            { id: 'borders', label: 'Border', command: 'toggleParaBorder', compact: true, tooltipTitle: 'Paragraph Border', tooltipDesc: 'Add or remove border around paragraph.' },
-            { id: 'marks', label: '¶', command: 'toggleFormattingMarks', compact: true, tooltipTitle: 'Show/Hide ¶', tooltipDesc: 'Toggle paragraph & spacing guides.' },
-          ],
-        },
-        {
-          title: t('grp.styles'),
-          items: [
-            { id: 'normal', label: 'Normal', command: 'formatBlock', value: 'P', tooltipTitle: 'Normal', tooltipDesc: 'Standard body paragraph style.' },
-            { id: 'h1', label: 'H1', command: 'formatBlock', value: 'H1', tooltipTitle: 'Heading 1', tooltipDesc: 'Main section heading.' },
-            { id: 'h2', label: 'H2', command: 'formatBlock', value: 'H2', tooltipTitle: 'Heading 2', tooltipDesc: 'Sub-section heading.' },
-            { id: 'h3', label: 'H3', command: 'formatBlock', value: 'H3', tooltipTitle: 'Heading 3', tooltipDesc: 'Minor heading.' },
-            { id: 'quote', label: 'Quote', command: 'formatBlock', value: 'BLOCKQUOTE', tooltipTitle: 'Quote', tooltipDesc: 'Block quote style.' },
-          ],
-        },
-        {
-          title: t('grp.editing'),
-          items: [
-            { id: 'find', label: t('cmd.find'), icon: 'search', command: 'toggleFindReplace', large: true, shortcut: 'Ctrl+H', tooltipTitle: t('cmd.find'), tooltipDesc: t('tip.find') },
-            { id: 'selectAll', label: t('cmd.selectAll'), command: 'selectAll', shortcut: 'Ctrl+A', tooltipTitle: t('cmd.selectAll'), tooltipDesc: t('tip.selectAll') },
-          ],
-        },
-        {
-          title: t('grp.export'),
-          items: [
-            { id: 'open-docx', label: t('cmd.openDocx'), icon: 'open', command: 'openFile', large: true, tooltipTitle: t('cmd.openDocx'), tooltipDesc: t('tip.openDocx') },
-            { id: 'save-docx', label: t('cmd.saveDocx'), icon: 'save', command: 'saveDocx', large: true, primary: true, tooltipTitle: t('cmd.saveDocx'), tooltipDesc: t('tip.saveDocx') },
-            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true, tooltipTitle: t('cmd.exportPdf'), tooltipDesc: t('tip.exportPdf') },
-          ],
-        },
-      ],
-    },
+    { id: 'home', label: t('tab.home'), groups: [] },
     {
       id: 'insert',
       label: t('tab.insert'),
@@ -117,14 +47,12 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
           title: t('grp.links'),
           items: [
             { id: 'link', label: t('cmd.link'), icon: 'link', command: 'insertLink', large: true, tooltipTitle: t('cmd.link'), tooltipDesc: t('tip.link') },
-            { id: 'bookmark', label: 'Bookmark', icon: 'book', command: 'insertBookmark', large: true, tooltipTitle: 'Bookmark', tooltipDesc: 'Create a bookmark anchor at cursor.' },
+            { id: 'bookmark', label: 'Bookmark', icon: 'book', command: 'insertBookmark', large: true, tooltipTitle: 'Bookmark', tooltipDesc: 'Create a bookmark anchor.' },
           ],
         },
         {
           title: t('grp.hf'),
-          items: [
-            { id: 'hf', label: t('cmd.hf'), icon: 'header-footer', command: 'toggleHeaderFooter', large: true, tooltipTitle: t('cmd.hf'), tooltipDesc: t('tip.hf') },
-          ],
+          items: [{ id: 'hf', label: t('cmd.hf'), icon: 'header-footer', command: 'toggleHeaderFooter', large: true, tooltipTitle: t('cmd.hf'), tooltipDesc: t('tip.hf') }],
         },
         {
           title: t('grp.text'),
@@ -136,7 +64,7 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
         {
           title: t('grp.symbols'),
           items: [
-            { id: 'eq', label: 'Equation', icon: 'sum', command: 'insertEquation', large: true, tooltipTitle: 'Equation', tooltipDesc: 'Insert formatted math equation.' },
+            { id: 'eq', label: 'Equation', icon: 'sum', command: 'insertEquation', large: true, tooltipTitle: 'Equation', tooltipDesc: 'Insert math equation.' },
             { id: 'sym-copy', label: t('cmd.symbol'), icon: 'omega', command: 'toggleSymbolBar', large: true, tooltipTitle: t('cmd.symbol'), tooltipDesc: t('tip.symbol') },
           ],
         },
@@ -148,17 +76,15 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
       groups: [
         {
           title: t('grp.tools'),
-          items: [
-            { id: 'hl-clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'hiliteColor', value: 'transparent', large: true, tooltipTitle: t('cmd.clearFmt'), tooltipDesc: 'Remove highlight color.' },
-          ],
+          items: [{ id: 'hl-clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'hiliteColor', value: 'transparent', large: true }],
         },
         {
           title: t('grp.pens'),
           items: [
-            { id: 'hl-yellow', label: 'Yellow', icon: 'highlight', command: 'hiliteColor', value: '#fff59d', large: true, tooltipTitle: 'Yellow Highlighter', tooltipDesc: 'Highlight selected text in yellow.' },
-            { id: 'hl-green', label: 'Green', icon: 'highlight', command: 'hiliteColor', value: '#c8e6c9', large: true, tooltipTitle: 'Green Highlighter', tooltipDesc: 'Highlight selected text in green.' },
-            { id: 'hl-cyan', label: 'Cyan', icon: 'highlight', command: 'hiliteColor', value: '#b2ebf2', large: true, tooltipTitle: 'Cyan Highlighter', tooltipDesc: 'Highlight selected text in cyan.' },
-            { id: 'hl-pink', label: 'Pink', icon: 'highlight', command: 'hiliteColor', value: '#f8bbd0', large: true, tooltipTitle: 'Pink Highlighter', tooltipDesc: 'Highlight selected text in pink.' },
+            { id: 'hl-yellow', label: 'Yellow', icon: 'highlight', command: 'hiliteColor', value: '#fff59d', large: true },
+            { id: 'hl-green', label: 'Green', icon: 'highlight', command: 'hiliteColor', value: '#c8e6c9', large: true },
+            { id: 'hl-cyan', label: 'Cyan', icon: 'highlight', command: 'hiliteColor', value: '#b2ebf2', large: true },
+            { id: 'hl-pink', label: 'Pink', icon: 'highlight', command: 'hiliteColor', value: '#f8bbd0', large: true },
           ],
         },
       ],
@@ -170,19 +96,19 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
         {
           title: t('grp.docFormat'),
           items: [
-            { id: 'theme-office', label: 'Office 2024', command: 'applyDocTheme', value: 'office', tooltipTitle: 'Office 2024 Font', tooltipDesc: 'Apply Calibri / Segoe UI modern font family.' },
-            { id: 'theme-modern', label: 'Modern Serif', command: 'applyDocTheme', value: 'serif', tooltipTitle: 'Modern Serif', tooltipDesc: 'Apply Georgia / Times New Roman editorial font.' },
-            { id: 'clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'removeFormat', tooltipTitle: t('cmd.clearFmt'), tooltipDesc: t('tip.clearFmt') },
+            { id: 'theme-office', label: 'Office 2024', command: 'applyDocTheme', value: 'office' },
+            { id: 'theme-modern', label: 'Modern Serif', command: 'applyDocTheme', value: 'serif' },
+            { id: 'clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'removeFormat' },
           ],
         },
         {
           title: t('grp.pageBg'),
           items: [
-            { id: 'wm-conf', label: 'Watermark', command: 'toggleWatermark', tooltipTitle: 'Watermark', tooltipDesc: 'Toggle CONFIDENTIAL / DRAFT watermark on page.' },
-            { id: 'pg-white', label: 'White', command: 'setPageColor', value: '#ffffff', tooltipTitle: 'White Page' },
-            { id: 'pg-cream', label: 'Warm', command: 'setPageColor', value: '#fdf8ee', tooltipTitle: 'Warm Paper' },
-            { id: 'pg-ice', label: 'Soft Blue', command: 'setPageColor', value: '#f4f8fd', tooltipTitle: 'Soft Blue' },
-            { id: 'pg-border', label: 'Page Border', command: 'togglePageBorder', tooltipTitle: 'Page Borders', tooltipDesc: 'Toggle decorative border around the page.' },
+            { id: 'wm-conf', label: 'Watermark', command: 'toggleWatermark' },
+            { id: 'pg-white', label: 'White', command: 'setPageColor', value: '#ffffff' },
+            { id: 'pg-cream', label: 'Warm', command: 'setPageColor', value: '#fdf8ee' },
+            { id: 'pg-ice', label: 'Soft Blue', command: 'setPageColor', value: '#f4f8fd' },
+            { id: 'pg-border', label: 'Page Border', command: 'togglePageBorder' },
           ],
         },
       ],
@@ -194,21 +120,21 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
         {
           title: t('grp.pageSetup'),
           items: [
-            { id: 'm-normal', label: 'Normal', icon: 'margins', command: 'setMargins', value: 'normal', large: true, tooltipTitle: 'Normal Margins', tooltipDesc: 'Standard 2.54cm page margins.' },
-            { id: 'm-narrow', label: 'Narrow', icon: 'margins', command: 'setMargins', value: 'narrow', large: true, tooltipTitle: 'Narrow Margins', tooltipDesc: 'Narrow margins for more content.' },
-            { id: 'm-wide', label: 'Wide', icon: 'margins', command: 'setMargins', value: 'wide', large: true, tooltipTitle: 'Wide Margins', tooltipDesc: 'Wide editorial margins.' },
-            { id: 'orient', label: 'Orientation', command: 'toggleOrientation', tooltipTitle: 'Portrait / Landscape', tooltipDesc: 'Switch page orientation.' },
-            { id: 'col-1', label: '1 Col', icon: 'columns', command: 'setColumns', value: '1', tooltipTitle: 'One Column' },
-            { id: 'col-2', label: '2 Cols', icon: 'columns', command: 'setColumns', value: '2', tooltipTitle: 'Two Columns' },
-            { id: 'col-3', label: '3 Cols', icon: 'columns', command: 'setColumns', value: '3', tooltipTitle: 'Three Columns' },
+            { id: 'm-normal', label: 'Normal', icon: 'margins', command: 'setMargins', value: 'normal', large: true },
+            { id: 'm-narrow', label: 'Narrow', icon: 'margins', command: 'setMargins', value: 'narrow', large: true },
+            { id: 'm-wide', label: 'Wide', icon: 'margins', command: 'setMargins', value: 'wide', large: true },
+            { id: 'orient', label: 'Orientation', command: 'toggleOrientation' },
+            { id: 'col-1', label: '1 Col', icon: 'columns', command: 'setColumns', value: '1' },
+            { id: 'col-2', label: '2 Cols', icon: 'columns', command: 'setColumns', value: '2' },
+            { id: 'col-3', label: '3 Cols', icon: 'columns', command: 'setColumns', value: '3' },
           ],
         },
         {
           title: t('grp.paraLayout'),
           items: [
-            { id: 'l-outdent', label: 'Indent -', icon: 'indent-dec', command: 'outdent', tooltipTitle: t('cmd.outdent') },
-            { id: 'l-indent', label: 'Indent +', icon: 'indent-inc', command: 'indent', tooltipTitle: t('cmd.indent') },
-            { id: 'l-space', label: 'Spacing', icon: 'line-spacing', command: 'cycleLineSpacing', tooltipTitle: t('cmd.lineSpacing') },
+            { id: 'l-outdent', label: 'Indent -', icon: 'indent-dec', command: 'outdent' },
+            { id: 'l-indent', label: 'Indent +', icon: 'indent-inc', command: 'indent' },
+            { id: 'l-space', label: 'Spacing', icon: 'line-spacing', command: 'cycleLineSpacing' },
           ],
         },
       ],
@@ -217,23 +143,13 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
       id: 'references',
       label: t('tab.references'),
       groups: [
-        {
-          title: t('grp.toc'),
-          items: [
-            { id: 'toc', label: t('cmd.toc'), icon: 'book', command: 'insertTOC', large: true, primary: true, tooltipTitle: t('cmd.toc'), tooltipDesc: t('tip.toc') },
-          ],
-        },
-        {
-          title: t('grp.footnotes'),
-          items: [
-            { id: 'fn', label: t('cmd.footnote'), icon: 'plus', command: 'insertFootnote', large: true, tooltipTitle: t('cmd.footnote'), tooltipDesc: t('tip.footnote') },
-          ],
-        },
+        { title: t('grp.toc'), items: [{ id: 'toc', label: t('cmd.toc'), icon: 'book', command: 'insertTOC', large: true, primary: true }] },
+        { title: t('grp.footnotes'), items: [{ id: 'fn', label: t('cmd.footnote'), icon: 'plus', command: 'insertFootnote', large: true }] },
         {
           title: t('grp.citations'),
           items: [
-            { id: 'cite', label: 'Citation', icon: 'comment', command: 'insertCitation', large: true, tooltipTitle: 'Insert Citation', tooltipDesc: 'Insert academic / document citation.' },
-            { id: 'caption', label: 'Caption', icon: 'plus', command: 'insertCaption', large: true, tooltipTitle: 'Insert Caption', tooltipDesc: 'Add figure or table caption.' },
+            { id: 'cite', label: 'Citation', icon: 'comment', command: 'insertCitation', large: true },
+            { id: 'caption', label: 'Caption', icon: 'plus', command: 'insertCaption', large: true },
           ],
         },
       ],
@@ -245,29 +161,19 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
         {
           title: t('grp.proofing'),
           items: [
-            { id: 'spell', label: 'Spell Check', icon: 'book', command: 'toggleSpellCheck', large: true, tooltipTitle: 'Spelling & Grammar', tooltipDesc: 'Toggle browser spell checking on document.' },
-            { id: 'wordcount', label: t('cmd.wordCount'), icon: 'book', command: 'showWordCount', large: true, tooltipTitle: t('cmd.wordCount'), tooltipDesc: t('tip.wordCount') },
+            { id: 'spell', label: 'Spell Check', icon: 'book', command: 'toggleSpellCheck', large: true },
+            { id: 'wordcount', label: t('cmd.wordCount'), icon: 'book', command: 'showWordCount', large: true },
           ],
         },
         {
           title: t('grp.speech'),
           items: [
-            { id: 'readaloud', label: t('cmd.readAloud'), icon: 'speaker', command: 'readAloud', large: true, tooltipTitle: t('cmd.readAloud'), tooltipDesc: t('tip.readAloud') },
-            { id: 'stopread', label: 'Stop', command: 'stopReadAloud', tooltipTitle: 'Stop Reading', tooltipDesc: 'Stop speech playback.' },
+            { id: 'readaloud', label: t('cmd.readAloud'), icon: 'speaker', command: 'readAloud', large: true },
+            { id: 'stopread', label: 'Stop', command: 'stopReadAloud' },
           ],
         },
-        {
-          title: t('grp.comments'),
-          items: [
-            { id: 'add-comment', label: t('cmd.comment'), icon: 'comment', command: 'insertComment', large: true, tooltipTitle: t('cmd.comment'), tooltipDesc: t('tip.comment') },
-          ],
-        },
-        {
-          title: t('grp.tracking'),
-          items: [
-            { id: 'track', label: 'Track Changes', icon: 'paintbrush', command: 'toggleTrackChanges', large: true, tooltipTitle: 'Track Changes', tooltipDesc: 'Highlight new insertions for review.' },
-          ],
-        },
+        { title: t('grp.comments'), items: [{ id: 'add-comment', label: t('cmd.comment'), icon: 'comment', command: 'insertComment', large: true }] },
+        { title: t('grp.tracking'), items: [{ id: 'track', label: 'Track Changes', icon: 'paintbrush', command: 'toggleTrackChanges', large: true }] },
       ],
     },
     {
@@ -277,29 +183,100 @@ function buildWordTabs(t: (k: string) => string): RibbonTab[] {
         {
           title: t('grp.views'),
           items: [
-            { id: 'read-mode', label: t('cmd.readMode'), icon: 'book', command: 'toggleReadMode', large: true, tooltipTitle: t('cmd.readMode'), tooltipDesc: t('tip.readMode') },
-            { id: 'print-layout', label: t('cmd.printLayout'), command: 'setPrintLayout', tooltipTitle: t('cmd.printLayout'), tooltipDesc: t('tip.printLayout') },
+            { id: 'read-mode', label: t('cmd.readMode'), icon: 'book', command: 'toggleReadMode', large: true },
+            { id: 'print-layout', label: t('cmd.printLayout'), command: 'setPrintLayout' },
           ],
         },
         {
           title: t('grp.show'),
           items: [
-            { id: 'ruler', label: t('cmd.ruler'), icon: 'ruler', command: 'toggleRuler', large: true, tooltipTitle: t('cmd.ruler'), tooltipDesc: t('tip.ruler') },
-            { id: 'navpane', label: t('cmd.navPane'), icon: 'sidebar', command: 'toggleNavPane', large: true, tooltipTitle: t('cmd.navPane'), tooltipDesc: t('tip.navPane') },
+            { id: 'ruler', label: t('cmd.ruler'), icon: 'ruler', command: 'toggleRuler', large: true },
+            { id: 'navpane', label: t('cmd.navPane'), icon: 'sidebar', command: 'toggleNavPane', large: true },
           ],
         },
         {
           title: t('grp.zoom'),
           items: [
-            { id: 'z75', label: '75%', command: 'zoom', value: '75', tooltipTitle: 'Zoom 75%' },
-            { id: 'z100', label: '100%', command: 'zoom', value: '100', tooltipTitle: 'Zoom 100%' },
-            { id: 'z125', label: '125%', command: 'zoom', value: '125', tooltipTitle: 'Zoom 125%' },
-            { id: 'z150', label: '150%', command: 'zoom', value: '150', tooltipTitle: 'Zoom 150%' },
+            { id: 'z75', label: '75%', command: 'zoom', value: '75' },
+            { id: 'z100', label: '100%', command: 'zoom', value: '100' },
+            { id: 'z125', label: '125%', command: 'zoom', value: '125' },
+            { id: 'z150', label: '150%', command: 'zoom', value: '150' },
           ],
         },
       ],
     },
   ];
+
+  if (wordContext === 'table') {
+    base.push({
+      id: 'ctx-table',
+      label: lang === 'vi' ? 'Công cụ Bảng' : 'Table Tools',
+      groups: [
+        {
+          title: lang === 'vi' ? 'Hàng & Cột' : 'Rows & Columns',
+          items: [
+            { id: 't-row-above', label: lang === 'vi' ? '+ Dòng trên' : 'Row Above', icon: 'plus', command: 'tableAddRowAbove', large: true },
+            { id: 't-row-below', label: lang === 'vi' ? '+ Dòng dưới' : 'Row Below', icon: 'plus', command: 'tableAddRowBelow', large: true },
+            { id: 't-col-right', label: lang === 'vi' ? '+ Cột phải' : 'Col Right', icon: 'columns', command: 'tableAddColRight', large: true },
+            { id: 't-del-row', label: lang === 'vi' ? 'Xóa dòng' : 'Del Row', icon: 'eraser', command: 'tableDelRow', large: true },
+            { id: 't-del-tbl', label: lang === 'vi' ? 'Xóa bảng' : 'Del Table', icon: 'eraser', command: 'tableDelete', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Định dạng ô' : 'Table Style',
+          items: [
+            { id: 't-shade-blue', label: 'Header Blue', command: 'tableCellBg', value: '#dce8f8' },
+            { id: 't-shade-gray', label: 'Soft Gray', command: 'tableCellBg', value: '#f2f2f2' },
+            { id: 't-shade-clear', label: 'No Fill', command: 'tableCellBg', value: 'transparent' },
+            { id: 't-border-all', label: 'All Borders', icon: 'table', command: 'tableToggleBorders' },
+          ],
+        },
+      ],
+    });
+  } else if (wordContext === 'image') {
+    base.push({
+      id: 'ctx-image',
+      label: lang === 'vi' ? 'Định dạng Ảnh' : 'Picture Format',
+      groups: [
+        {
+          title: lang === 'vi' ? 'Kích thước' : 'Size',
+          items: [
+            { id: 'img-25', label: '25%', icon: 'image', command: 'imageResize', value: '25%', large: true },
+            { id: 'img-50', label: '50%', icon: 'image', command: 'imageResize', value: '50%', large: true },
+            { id: 'img-100', label: '100%', icon: 'image', command: 'imageResize', value: '100%', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Kiểu & Căn lề' : 'Style & Align',
+          items: [
+            { id: 'img-left', label: 'Left', icon: 'align-left', command: 'imageAlign', value: 'left' },
+            { id: 'img-center', label: 'Center', icon: 'align-center', command: 'imageAlign', value: 'center' },
+            { id: 'img-right', label: 'Right', icon: 'align-right', command: 'imageAlign', value: 'right' },
+            { id: 'img-border', label: 'Border', command: 'imageToggleBorder' },
+            { id: 'img-del', label: lang === 'vi' ? 'Xóa ảnh' : 'Delete', icon: 'eraser', command: 'imageDelete', large: true },
+          ],
+        },
+      ],
+    });
+  } else if (wordContext === 'shape') {
+    base.push({
+      id: 'ctx-shape',
+      label: lang === 'vi' ? 'Định dạng Khối' : 'Shape Format',
+      groups: [
+        {
+          title: lang === 'vi' ? 'Màu nền & Xóa' : 'Shape Style',
+          items: [
+            { id: 'sh-blue', label: 'Blue Fill', command: 'shapeFill', value: '#e8f1fb' },
+            { id: 'sh-green', label: 'Green Fill', command: 'shapeFill', value: '#e8f5e9' },
+            { id: 'sh-amber', label: 'Amber Fill', command: 'shapeFill', value: '#fff8e1' },
+            { id: 'sh-del', label: lang === 'vi' ? 'Xóa khối' : 'Delete', icon: 'eraser', command: 'shapeDelete', large: true },
+          ],
+        },
+      ],
+    });
+  }
+
+  return base;
 }
 
 function buildExcelTabs(t: (k: string) => string): RibbonTab[] {
@@ -312,22 +289,19 @@ function buildExcelTabs(t: (k: string) => string): RibbonTab[] {
         {
           title: t('grp.font'),
           items: [
-            { id: 'bold', label: t('cmd.bold'), icon: 'bold', command: 'toggleBold', tooltipTitle: t('cmd.bold'), tooltipDesc: t('tip.bold') },
-            { id: 'italic', label: t('cmd.italic'), icon: 'italic', command: 'toggleItalic', tooltipTitle: t('cmd.italic'), tooltipDesc: t('tip.italic') },
+            { id: 'bold', label: t('cmd.bold'), icon: 'bold', command: 'toggleBold' },
+            { id: 'italic', label: t('cmd.italic'), icon: 'italic', command: 'toggleItalic' },
           ],
         },
         {
           title: t('grp.paragraph'),
           items: [
-            { id: 'left', label: '', icon: 'align-left', command: 'align', value: 'left', compact: true, tooltipTitle: t('cmd.alignLeft') },
-            { id: 'center', label: '', icon: 'align-center', command: 'align', value: 'center', compact: true, tooltipTitle: t('cmd.alignCenter') },
-            { id: 'right', label: '', icon: 'align-right', command: 'align', value: 'right', compact: true, tooltipTitle: t('cmd.alignRight') },
+            { id: 'left', label: '', icon: 'align-left', command: 'align', value: 'left', compact: true },
+            { id: 'center', label: '', icon: 'align-center', command: 'align', value: 'center', compact: true },
+            { id: 'right', label: '', icon: 'align-right', command: 'align', value: 'right', compact: true },
           ],
         },
-        {
-          title: t('grp.editing'),
-          items: [{ id: 'autosum', label: 'AutoSum', icon: 'sum', command: 'autoSum', large: true, tooltipTitle: 'AutoSum', tooltipDesc: 'Insert =SUM(...) formula.' }],
-        },
+        { title: t('grp.editing'), items: [{ id: 'autosum', label: 'AutoSum', icon: 'sum', command: 'autoSum', large: true }] },
         {
           title: t('grp.export'),
           items: [
@@ -403,24 +377,28 @@ function buildPptTabs(t: (k: string) => string): RibbonTab[] {
     },
     { id: 'transitions', label: t('tab.transitions'), groups: [{ title: 'Transition', items: [{ id: 'tr-none', label: 'Instant (Zero Lag)', command: 'noop' }] }] },
     { id: 'animations', label: t('tab.animations'), groups: [{ title: 'Preview', items: [{ id: 'anim', label: 'Fade In', command: 'noop' }] }] },
-    {
-      id: 'slideshow',
-      label: t('tab.slideshow'),
-      groups: [{ title: 'Start Slide Show', items: [{ id: 'play', label: 'From Current (F5)', icon: 'play', command: 'startShow', large: true, primary: true }] }],
-    },
+    { id: 'slideshow', label: t('tab.slideshow'), groups: [{ title: 'Start Slide Show', items: [{ id: 'play', label: 'From Current (F5)', icon: 'play', command: 'startShow', large: true, primary: true }] }] },
     { id: 'review', label: t('tab.review'), groups: [{ title: 'Notes', items: [{ id: 'notes', label: 'Speaker Notes Ready', command: 'noop' }] }] },
     { id: 'view', label: t('tab.view'), groups: [{ title: t('grp.views'), items: [{ id: 'normal', label: 'Normal View', command: 'noop' }] }] },
   ];
 }
 
-export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, onSelectTab, onCommand }) => {
+export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, wordContext = 'none', onSelectTab, onCommand }) => {
   const t = createTranslator(lang);
   const [collapsed, setCollapsed] = useState(false);
-  const [hoveredItem, setHoveredItem] = useState<{ item: RibbonGroupItem; x: number; y: number } | null>(null);
+  const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
-  const tabs = module === 'word' ? buildWordTabs(t) : module === 'excel' ? buildExcelTabs(t) : buildPptTabs(t);
+  const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t) : buildPptTabs(t);
   const accent = module === 'word' ? '#185abd' : module === 'excel' ? '#107c41' : '#c43e1c';
   const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs[1];
+
+  const tip = (title: string, desc?: string, shortcut?: string) => ({
+    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setHoveredItem({ title, desc, shortcut, x: Math.min(rect.left, window.innerWidth - 260), y: rect.bottom + 6 });
+    },
+    onMouseLeave: () => setHoveredItem(null),
+  });
 
   return (
     <div className="cusc-ribbon" style={{ ['--active-accent' as string]: accent }}>
@@ -428,7 +406,7 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, onSelec
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            className={`cusc-ribbon-tab ${tab.isFile ? 'file-tab' : ''} ${activeTab === tab.id && !collapsed ? 'active' : ''}`}
+            className={`cusc-ribbon-tab ${tab.isFile ? 'file-tab' : ''} ${tab.id.startsWith('ctx-') ? 'contextual' : ''} ${activeTab === tab.id && !collapsed ? 'active' : ''}`}
             onClick={() => {
               onSelectTab(tab.id);
               if (tab.id !== 'file' && collapsed) setCollapsed(false);
@@ -439,87 +417,193 @@ export const Ribbon: React.FC<RibbonProps> = ({ module, lang, activeTab, onSelec
           </button>
         ))}
 
-        <div className="cusc-ribbon-inline-pickers">
-          {module === 'word' && activeTab === 'home' && !collapsed && (
-            <>
-              <select
-                className="cusc-select"
-                defaultValue="Calibri"
-                title="Font Family"
-                onChange={(e) => onCommand('fontName', e.target.value)}
-              >
-                <option value="Calibri">Calibri</option>
-                <option value="Segoe UI">Segoe UI</option>
-                <option value="Times New Roman">Times New Roman</option>
-                <option value="Arial">Arial</option>
-                <option value="Georgia">Georgia</option>
-                <option value="Consolas">Consolas</option>
-              </select>
-              <select
-                className="cusc-select"
-                defaultValue="3"
-                title="Font Size"
-                onChange={(e) => onCommand('fontSize', e.target.value)}
-              >
-                <option value="1">8 pt</option>
-                <option value="2">10 pt</option>
-                <option value="3">12 pt</option>
-                <option value="4">14 pt</option>
-                <option value="5">18 pt</option>
-                <option value="6">24 pt</option>
-                <option value="7">36 pt</option>
-              </select>
-              <label className="cusc-color-btn" title="Font Color">
-                <span>A</span>
-                <input type="color" defaultValue="#1f1f1f" onChange={(e) => onCommand('foreColor', e.target.value)} />
-              </label>
-            </>
-          )}
+        {collapsed && (
           <button
             className="cusc-ribbon-toggle"
-            title={collapsed ? t('ribbon.expand') : t('ribbon.collapse')}
-            onClick={() => setCollapsed((c) => !c)}
+            style={{ marginLeft: 'auto' }}
+            title={t('ribbon.expand')}
+            onClick={() => setCollapsed(false)}
           >
-            {collapsed ? '▼' : '▲'}
+            ▼
           </button>
-        </div>
+        )}
       </div>
 
-      {!collapsed && currentTab && currentTab.groups.length > 0 && (
-        <div className="cusc-ribbon-body">
-          {currentTab.groups.map((grp) => (
-            <div key={grp.title} className="cusc-ribbon-group">
-              <div className="cusc-ribbon-controls">
-                {grp.items.map((item) => (
-                  <button
-                    key={item.id}
-                    className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.large ? 'large' : ''} ${item.compact ? 'compact' : ''}`}
-                    onClick={() => item.command && onCommand(item.command, item.value)}
-                    onMouseEnter={(e) => {
-                      if (!item.tooltipTitle && !item.tooltipDesc) return;
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setHoveredItem({ item, x: Math.min(rect.left, window.innerWidth - 260), y: rect.bottom + 6 });
-                    }}
-                    onMouseLeave={() => setHoveredItem(null)}
-                  >
-                    {item.icon && <FluentIcon name={item.icon} size={item.large ? 22 : 17} />}
-                    {item.label && <span>{item.label}</span>}
+      {!collapsed && currentTab && (
+        <div className="cusc-ribbon-body-wrap">
+          {module === 'word' && currentTab.id === 'home' ? (
+            <div className="cusc-ribbon-body">
+              {/* Clipboard */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <button className="cusc-btn large" onClick={() => onCommand('paste')} {...tip(t('cmd.paste'), t('tip.paste'), 'Ctrl+V')}>
+                    <FluentIcon name="paste" size={20} />
+                    <span>{t('cmd.paste')}</span>
                   </button>
-                ))}
+                  <div className="cusc-ribbon-rows">
+                    <button className="cusc-btn compact" onClick={() => onCommand('cut')} {...tip(t('cmd.cut'), t('tip.cut'), 'Ctrl+X')}>
+                      <FluentIcon name="cut" size={16} />
+                    </button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('copy')} {...tip(t('cmd.copy'), t('tip.copy'), 'Ctrl+C')}>
+                      <FluentIcon name="copy" size={16} />
+                    </button>
+                  </div>
+                  <button className="cusc-btn large" onClick={() => onCommand('formatPainter')} {...tip(t('cmd.painter'), t('tip.painter'))}>
+                    <FluentIcon name="paintbrush" size={20} />
+                    <span>{t('cmd.painter')}</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.clipboard')}</div>
               </div>
-              <div className="cusc-ribbon-group-title">{grp.title}</div>
+
+              {/* Font (2-row cluster with Font Color & Highlight Color) */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-rows">
+                  <div className="cusc-ribbon-row">
+                    <select className="cusc-select" defaultValue="Calibri" onChange={(e) => onCommand('fontName', e.target.value)}>
+                      <option value="Calibri">Calibri</option>
+                      <option value="Segoe UI">Segoe UI</option>
+                      <option value="Times New Roman">Times New Roman</option>
+                      <option value="Arial">Arial</option>
+                      <option value="Georgia">Georgia</option>
+                      <option value="Consolas">Consolas</option>
+                    </select>
+                    <select className="cusc-select" defaultValue="3" onChange={(e) => onCommand('fontSize', e.target.value)}>
+                      <option value="1">8</option>
+                      <option value="2">10</option>
+                      <option value="3">12</option>
+                      <option value="4">14</option>
+                      <option value="5">18</option>
+                      <option value="6">24</option>
+                      <option value="7">36</option>
+                    </select>
+                    <button className="cusc-btn compact" onClick={() => onCommand('growFont')} {...tip(t('cmd.grow'), t('tip.grow'))}>A+</button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('shrinkFont')} {...tip(t('cmd.shrink'), t('tip.shrink'))}>A-</button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleCase')} {...tip('Change Case', 'UPPERCASE / lowercase')}>Aa</button>
+                  </div>
+                  <div className="cusc-ribbon-row">
+                    <button className="cusc-btn compact" onClick={() => onCommand('bold')} {...tip(t('cmd.bold'), t('tip.bold'), 'Ctrl+B')}><FluentIcon name="bold" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('italic')} {...tip(t('cmd.italic'), t('tip.italic'), 'Ctrl+I')}><FluentIcon name="italic" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('underline')} {...tip(t('cmd.underline'), t('tip.underline'), 'Ctrl+U')}><FluentIcon name="underline" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('strikeThrough')} {...tip(t('cmd.strike'), t('tip.strike'))}><FluentIcon name="strike" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('superscript')} {...tip(t('cmd.sup'), t('tip.sup'))}><FluentIcon name="sup" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('subscript')} {...tip(t('cmd.sub'), t('tip.sub'))}><FluentIcon name="sub" size={16} /></button>
+                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền chữ (Highlight)' : 'Text Highlight Color', lang === 'vi' ? 'Tô màu nền phía sau chữ.' : 'Highlight text background color.')}>
+                      <FluentIcon name="highlight" size={15} />
+                      <input type="color" defaultValue="#fff59d" onChange={(e) => onCommand('hiliteColor', e.target.value)} />
+                    </label>
+                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color', lang === 'vi' ? 'Đổi màu chữ đang chọn.' : 'Change text color.')}>
+                      <span style={{ borderBottom: '2.5px solid #d13438', lineHeight: 1 }}>A</span>
+                      <input type="color" defaultValue="#1f1f1f" onChange={(e) => onCommand('foreColor', e.target.value)} />
+                    </label>
+                    <button className="cusc-btn compact" onClick={() => onCommand('removeFormat')} {...tip(t('cmd.clearFmt'), t('tip.clearFmt'))}><FluentIcon name="eraser" size={16} /></button>
+                  </div>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.font')}</div>
+              </div>
+
+              {/* Paragraph (2-row cluster with Shading Color & Borders) */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-rows">
+                  <div className="cusc-ribbon-row">
+                    <button className="cusc-btn compact" onClick={() => onCommand('insertUnorderedList')} {...tip(t('cmd.ul'), t('tip.ul'))}><FluentIcon name="list-ul" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('insertOrderedList')} {...tip(t('cmd.ol'), t('tip.ol'))}><FluentIcon name="list-ol" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('outdent')} {...tip(t('cmd.outdent'), t('tip.outdent'))}><FluentIcon name="indent-dec" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('indent')} {...tip(t('cmd.indent'), t('tip.indent'))}><FluentIcon name="indent-inc" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('cycleLineSpacing')} {...tip(t('cmd.lineSpacing'), t('tip.lineSpacing'))}><FluentIcon name="line-spacing" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleFormattingMarks')} {...tip('Show/Hide ¶', 'Toggle paragraph marks.')}>¶</button>
+                  </div>
+                  <div className="cusc-ribbon-row">
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyLeft')} {...tip(t('cmd.alignLeft'), t('tip.alignLeft'))}><FluentIcon name="align-left" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyCenter')} {...tip(t('cmd.alignCenter'), t('tip.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyRight')} {...tip(t('cmd.alignRight'), t('tip.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('justifyFull')} {...tip(t('cmd.alignJustify'), t('tip.alignJustify'))}><FluentIcon name="align-justify" size={16} /></button>
+                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền đoạn (Shading)' : 'Paragraph Shading', lang === 'vi' ? 'Tô màu nền cho đoạn văn bản.' : 'Color the background behind text/paragraph.')}>
+                      <span>🎨</span>
+                      <input type="color" defaultValue="#eaf3fc" onChange={(e) => onCommand('paraShading', e.target.value)} />
+                    </label>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleParaBorder')} {...tip('Borders', 'Add paragraph border.')}><FluentIcon name="table" size={16} /></button>
+                  </div>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.paragraph')}</div>
+              </div>
+
+              {/* Styles Gallery */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-style-gallery">
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'P')}><span>Normal</span></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H1')}><strong style={{ fontSize: 13 }}>Heading 1</strong></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H2')}><strong style={{ fontSize: 12, color: '#185abd' }}>Heading 2</strong></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'H3')}><em>Heading 3</em></button>
+                  <button className="cusc-style-card" onClick={() => onCommand('formatBlock', 'BLOCKQUOTE')}><span>Quote</span></button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.styles')}</div>
+              </div>
+
+              {/* Editing & File */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <button className="cusc-btn large" onClick={() => onCommand('toggleFindReplace')} {...tip(t('cmd.find'), t('tip.find'), 'Ctrl+H')}>
+                    <FluentIcon name="search" size={20} />
+                    <span>{t('cmd.find')}</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('openFile')} {...tip(t('cmd.openDocx'), t('tip.openDocx'))}>
+                    <FluentIcon name="open" size={20} />
+                    <span>{t('cmd.openDocx')}</span>
+                  </button>
+                  <button className="cusc-btn large primary" onClick={() => onCommand('saveDocx')} {...tip(t('cmd.saveDocx'), t('tip.saveDocx'))}>
+                    <FluentIcon name="save" size={20} />
+                    <span>{t('cmd.saveDocx')}</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('exportPdf')} {...tip(t('cmd.exportPdf'), t('tip.exportPdf'))}>
+                    <FluentIcon name="pdf" size={20} />
+                    <span>{t('cmd.exportPdf')}</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.editing')} &amp; {t('grp.export')}</div>
+              </div>
             </div>
-          ))}
+          ) : (
+            <div className="cusc-ribbon-body">
+              {currentTab.groups.map((grp) => (
+                <div key={grp.title} className="cusc-ribbon-group">
+                  <div className="cusc-ribbon-controls">
+                    {grp.items.map((item) => (
+                      <button
+                        key={item.id}
+                        className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.large ? 'large' : ''} ${item.compact ? 'compact' : ''}`}
+                        onClick={() => item.command && onCommand(item.command, item.value)}
+                        {...tip(item.tooltipTitle || item.label, item.tooltipDesc, item.shortcut)}
+                      >
+                        {item.icon && <FluentIcon name={item.icon} size={item.large ? 22 : 17} />}
+                        {item.label && <span>{item.label}</span>}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="cusc-ribbon-group-title">{grp.title}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* MS Office bottom-right Ribbon collapse button */}
+          <button
+            className="cusc-ribbon-collapse-br"
+            title={t('ribbon.collapse')}
+            onClick={() => setCollapsed(true)}
+          >
+            ▲
+          </button>
         </div>
       )}
 
       {hoveredItem && (
         <div className="cusc-rich-tooltip" style={{ left: hoveredItem.x, top: hoveredItem.y }}>
           <div className="cusc-rich-tooltip-title">
-            <span>{hoveredItem.item.tooltipTitle || hoveredItem.item.label}</span>
-            {hoveredItem.item.shortcut && <kbd>{hoveredItem.item.shortcut}</kbd>}
+            <span>{hoveredItem.title}</span>
+            {hoveredItem.shortcut && <kbd>{hoveredItem.shortcut}</kbd>}
           </div>
-          {hoveredItem.item.tooltipDesc && <div className="cusc-rich-tooltip-desc">{hoveredItem.item.tooltipDesc}</div>}
+          {hoveredItem.desc && <div className="cusc-rich-tooltip-desc">{hoveredItem.desc}</div>}
         </div>
       )}
     </div>
