@@ -1,0 +1,23 @@
+{
+  "name": "Microsoft Office 2024 (CUSC Light)",
+  "l10n": {
+    "vi": "Microsoft Office 2024 (CUSC Sáng)"
+  },
+  "id": "theme-office2024-light",
+  "type": "light",
+  "colors": {
+    "background-header": "#F3F3F3",
+    "background-toolbar": "#F3F3F3",
+    "background-normal": "#FFFFFF",
+    "background-document-body": "#E6E6E6",
+    "background-primary-dialog-button": "#0F6CBD",
+    "highlight-primary-dialog-button-hover": "#115EA3",
+    "highlight-button-hover": "#E0E0E0",
+    "highlight-button-pressed": "#D1D1D1",
+    "highlight-button-pressed-hover": "#C7C7C7",
+    "border-control-focus": "#0F6CBD",
+    "border-toolbar": "#E0E0E0",
+    "text-normal": "#242424",
+    "text-secondary": "#616161"
+  }
+}

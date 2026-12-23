@@ -1,0 +1,56 @@
+{
+  "product": "CUSC-OFFICE",
+  "uiStandard": "Microsoft Office 2024 (Fluent / Mica)",
+  "architecture": {
+    "engineReference": ["ONLYOFFICE web-apps & sdkjs", "LibreOffice local direct I/O"],
+    "removedServices": [
+      "PostgreSQL",
+      "RabbitMQ",
+      "Redis",
+      "Nginx reverse proxy",
+      "SpellChecker daemon",
+      "Metrics daemon",
+      "11 external sdkjs-plugins (YouTube, Zotero, Mendeley, OCR, PhotoEditor, etc.)"
+    ],
+    "resourceBudget": {
+      "targetIdleRamMB": 80,
+      "maxBridgeHeapMB": 256,
+      "startupTargetMs": 500
+    }
+  },
+  "ribbonOrder": {
+    "word": [
+      { "id": "file", "label": "File", "accent": "#185ABD" },
+      { "id": "home", "label": "Home", "groups": ["Clipboard", "Font", "Paragraph", "Styles", "Editing"] },
+      { "id": "insert", "label": "Insert", "groups": ["Pages", "Tables", "Illustrations", "Links", "Header & Footer", "Text", "Symbols"] },
+      { "id": "draw", "label": "Draw", "groups": ["Tools", "Pens", "Convert"] },
+      { "id": "design", "label": "Design", "groups": ["Document Formatting", "Page Background"] },
+      { "id": "layout", "label": "Layout", "groups": ["Page Setup", "Paragraph", "Arrange"] },
+      { "id": "references", "label": "References", "groups": ["Table of Contents", "Footnotes", "Citations & Bibliography", "Captions"] },
+      { "id": "review", "label": "Review", "groups": ["Proofing", "Accessibility", "Comments", "Tracking", "Changes"] },
+      { "id": "view", "label": "View", "groups": ["Views", "Page Movement", "Show", "Zoom", "Window"] }
+    ],
+    "excel": [
+      { "id": "file", "label": "File", "accent": "#107C41" },
+      { "id": "home", "label": "Home", "groups": ["Clipboard", "Font", "Alignment", "Number", "Styles", "Cells", "Editing"] },
+      { "id": "insert", "label": "Insert", "groups": ["Tables", "Illustrations", "Charts", "Sparklines", "Filters", "Links", "Text"] },
+      { "id": "page_layout", "label": "Page Layout", "groups": ["Themes", "Page Setup", "Scale to Fit", "Sheet Options", "Arrange"] },
+      { "id": "formulas", "label": "Formulas", "groups": ["Function Library", "Defined Names", "Formula Auditing", "Calculation"] },
+      { "id": "data", "label": "Data", "groups": ["Get & Transform Data", "Queries & Connections", "Sort & Filter", "Data Tools", "Outline"] },
+      { "id": "review", "label": "Review", "groups": ["Proofing", "Accessibility", "Comments", "Protect"] },
+      { "id": "view", "label": "View", "groups": ["Workbook Views", "Show", "Zoom", "Window"] }
+    ],
+    "powerpoint": [
+      { "id": "file", "label": "File", "accent": "#C43E1C" },
+      { "id": "home", "label": "Home", "groups": ["Clipboard", "Slides", "Font", "Paragraph", "Drawing", "Editing"] },
+      { "id": "insert", "label": "Insert", "groups": ["Slides", "Tables", "Images", "Illustrations", "Links", "Text", "Symbols", "Media"] },
+      { "id": "draw", "label": "Draw", "groups": ["Tools", "Pens"] },
+      { "id": "design", "label": "Design", "groups": ["Themes", "Variants", "Customize"] },
+      { "id": "transitions", "label": "Transitions", "groups": ["Preview", "Transition to This Slide", "Timing"] },
+      { "id": "animations", "label": "Animations", "groups": ["Preview", "Animation", "Advanced Animation", "Timing"] },
+      { "id": "slideshow", "label": "Slide Show", "groups": ["Start Slide Show", "Set Up", "Monitors"] },
+      { "id": "review", "label": "Review", "groups": ["Proofing", "Accessibility", "Comments", "Compare"] },
+      { "id": "view", "label": "View", "groups": ["Presentation Views", "Master Views", "Show", "Zoom", "Window"] }
+    ]
+  }
+}
