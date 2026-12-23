@@ -57,6 +57,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
   const [replaceText, setReplaceText] = useState('');
   const [showSymbolBar, setShowSymbolBar] = useState(false);
   const [showWordCountModal, setShowWordCountModal] = useState(false);
+  const [showWatermark, setShowWatermark] = useState(false);
+  const [showPageBorder, setShowPageBorder] = useState(false);
+  const [spellCheck, setSpellCheck] = useState(true);
+  const [trackChanges, setTrackChanges] = useState(false);
   const [copiedStyle, setCopiedStyle] = useState<{ fontName: string; bold: boolean; italic: boolean } | null>(null);
   const [wordStats, setWordStats] = useState({ pages: 1, words: 0, chars: 0, charsNoSpace: 0, paragraphs: 0 });
 
@@ -355,6 +359,77 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
             window.speechSynthesis.speak(utter);
           }
           return;
+        case 'stopReadAloud':
+          if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+          return;
+        case 'toggleCase': {
+          const sel = window.getSelection();
+          if (sel && sel.toString().length > 0) {
+            const txt = sel.toString();
+            const next = txt === txt.toUpperCase() ? txt.toLowerCase() : txt.toUpperCase();
+            document.execCommand('insertText', false, next);
+          }
+          return;
+        }
+        case 'toggleParaBorder':
+          el.focus();
+          document.execCommand(
+            'insertHTML',
+            false,
+            '<div style="border:1px solid #185abd;padding:8px 12px;margin:8px 0;border-radius:4px;">Đoạn văn có khung viền...</div>'
+          );
+          return;
+        case 'toggleFormattingMarks':
+          el.classList.toggle('cusc-show-marks');
+          return;
+        case 'insertShape':
+          el.focus();
+          document.execCommand(
+            'insertHTML',
+            false,
+            '<div style="display:inline-block;padding:12px 24px;background:#e8f1fb;border:2px solid #185abd;border-radius:8px;margin:8px 0;font-weight:600;color:#103f91;">Shape Box</div><p></p>'
+          );
+          return;
+        case 'insertChartPlaceholder':
+          el.focus();
+          document.execCommand(
+            'insertHTML',
+            false,
+            '<div style="border:1px solid #d0d0d0;background:#fafafa;padding:14px;border-radius:6px;margin:10px 0;"><strong>📊 Biểu đồ (Chart)</strong><div style="display:flex;gap:8px;align-items:flex-end;height:60px;margin-top:8px;"><div style="width:28px;height:35%;background:#185abd"></div><div style="width:28px;height:70%;background:#107c41"></div><div style="width:28px;height:55%;background:#c43e1c"></div><div style="width:28px;height:90%;background:#0f6cbd"></div></div></div><p></p>'
+          );
+          return;
+        case 'insertBookmark':
+          el.focus();
+          document.execCommand('insertHTML', false, '<span style="color:#185abd;font-weight:600;">🔖[Bookmark]</span>');
+          return;
+        case 'insertEquation':
+          el.focus();
+          document.execCommand(
+            'insertHTML',
+            false,
+            '<span style="font-family:Cambria Math, Georgia, serif;font-style:italic;background:#f7f7f7;padding:2px 6px;border-radius:4px;">x² + y² = r²</span>'
+          );
+          return;
+        case 'toggleWatermark':
+          setShowWatermark((v) => !v);
+          return;
+        case 'togglePageBorder':
+          setShowPageBorder((v) => !v);
+          return;
+        case 'insertCitation':
+          el.focus();
+          document.execCommand('insertText', false, '(CUSC Software, 2024)');
+          return;
+        case 'insertCaption':
+          el.focus();
+          document.execCommand('insertHTML', false, '<p style="font-size:12px;font-style:italic;color:#555;">Hình 1: Minh họa tài liệu CUSC-OFFICE</p>');
+          return;
+        case 'toggleSpellCheck':
+          setSpellCheck((v) => !v);
+          return;
+        case 'toggleTrackChanges':
+          setTrackChanges((v) => !v);
+          return;
         case 'noop':
           return;
         default:
@@ -461,8 +536,29 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
               width: pageWidth,
               backgroundColor: settings.pageColor,
               transform: `scale(${settings.zoom / 100})`,
+              position: 'relative',
+              border: showPageBorder ? '4px double #185abd' : undefined,
             }}
           >
+            {showWatermark && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  pointerEvents: 'none',
+                  fontSize: 72,
+                  fontWeight: 800,
+                  color: 'rgba(24, 90, 189, 0.09)',
+                  transform: 'rotate(-35deg)',
+                  userSelect: 'none',
+                }}
+              >
+                CONFIDENTIAL
+              </div>
+            )}
             {settings.showHeaderFooter && (
               <div className="cusc-word-hf" contentEditable suppressContentEditableWarning>
                 {docTitle} — CUSC-OFFICE 2024
@@ -472,6 +568,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
               ref={editorRef}
               className="cusc-word-page"
               contentEditable={!settings.readMode}
+              spellCheck={spellCheck}
               suppressContentEditableWarning
               onInput={() => {
                 refreshHeadingsAndStats();
@@ -482,6 +579,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(({
                 lineHeight: lineSpacing,
                 columnCount: settings.columns,
                 columnGap: '28px',
+                borderLeft: trackChanges ? '3px solid #c43e1c' : undefined,
               }}
             >
               <h1>CUSC-OFFICE — CUSC-Word 2024</h1>
