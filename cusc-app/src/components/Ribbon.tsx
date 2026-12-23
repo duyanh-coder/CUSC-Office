@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { EditorModule, Lang, RibbonTab, SelectionFormatState, WordContextType } from '../types';
 import { FluentIcon } from '../icons/Office2024Icons';
 import { createTranslator } from '../i18n/translations';
+import { ColorPickerButton } from './ColorPickerButton';
 
 interface RibbonProps {
   module: EditorModule;
@@ -473,14 +474,24 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className={`cusc-btn compact ${selectionFormat.strike ? 'active-fmt' : ''}`} onClick={() => onCommand('strikeThrough')} {...tip(t('cmd.strike'), t('tip.strike'))}><FluentIcon name="strike" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('superscript')} {...tip(t('cmd.sup'), t('tip.sup'))}><FluentIcon name="sup" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('subscript')} {...tip(t('cmd.sub'), t('tip.sub'))}><FluentIcon name="sub" size={16} /></button>
-                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color')}>
-                      <span style={{ borderBottom: '2.5px solid #d13438', lineHeight: 1 }}>A</span>
-                      <input type="color" defaultValue="#1f1f1f" onChange={(e) => onCommand('foreColor', e.target.value)} />
-                    </label>
-                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền chữ (Background Color)' : 'Background Color')}>
-                      <span style={{ background: '#fff59d', padding: '0 3px', borderRadius: 2, lineHeight: 1.2 }}>ab</span>
-                      <input type="color" defaultValue="#fff59d" onChange={(e) => onCommand('hiliteColor', e.target.value)} />
-                    </label>
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color'}
+                      lang={lang}
+                      defaultColor="#1f1f1f"
+                      resetValue="#1f1f1f"
+                      resetLabel={lang === 'vi' ? 'Tự động (Automatic)' : 'Automatic'}
+                      icon={<span style={{ fontWeight: 700, fontSize: 13 }}>A</span>}
+                      onSelectColor={(c) => onCommand('foreColor', c)}
+                    />
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu nền chữ (Background Color)' : 'Background Color'}
+                      lang={lang}
+                      defaultColor="#fff59d"
+                      resetValue="transparent"
+                      resetLabel={lang === 'vi' ? 'Không tô nền (Hủy)' : 'No Color'}
+                      icon={<span style={{ fontWeight: 700, fontSize: 11, background: '#fff59d', padding: '0 2px', borderRadius: 2 }}>ab</span>}
+                      onSelectColor={(c) => onCommand('hiliteColor', c)}
+                    />
                     <button className="cusc-btn compact" onClick={() => onCommand('removeFormat')} {...tip(t('cmd.clearFmt'), t('tip.clearFmt'))}><FluentIcon name="eraser" size={16} /></button>
                   </div>
                 </div>
@@ -503,10 +514,15 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('justifyCenter')} {...tip(t('cmd.alignCenter'), t('tip.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('justifyRight')} {...tip(t('cmd.alignRight'), t('tip.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('justifyFull')} {...tip(t('cmd.alignJustify'), t('tip.alignJustify'))}><FluentIcon name="align-justify" size={16} /></button>
-                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền đoạn (Shading)' : 'Paragraph Shading')}>
-                      <span>🎨</span>
-                      <input type="color" defaultValue="#eaf3fc" onChange={(e) => onCommand('paraShading', e.target.value)} />
-                    </label>
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu nền đoạn (Paragraph Shading)' : 'Paragraph Shading'}
+                      lang={lang}
+                      defaultColor="#eaf3fc"
+                      resetValue="transparent"
+                      resetLabel={lang === 'vi' ? 'Không tô nền (Hủy)' : 'No Fill'}
+                      icon={<span style={{ fontSize: 13 }}>🎨</span>}
+                      onSelectColor={(c) => onCommand('paraShading', c)}
+                    />
                     <button className="cusc-btn compact" onClick={() => onCommand('toggleParaBorder')} {...tip('Borders', 'Add paragraph border.')}><FluentIcon name="table" size={16} /></button>
                   </div>
                 </div>
@@ -532,6 +548,15 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <FluentIcon name="margins" size={18} />
                     <span>Normal</span>
                   </button>
+                  <ColorPickerButton
+                    title={lang === 'vi' ? 'Màu nền trang (Page Color)' : 'Page Color'}
+                    lang={lang}
+                    defaultColor="#ffffff"
+                    resetValue="#ffffff"
+                    resetLabel={lang === 'vi' ? 'Màu trắng mặc định' : 'Default White'}
+                    icon={<span style={{ fontSize: 13 }}>📄</span>}
+                    onSelectColor={(c) => onCommand('setPageColor', c)}
+                  />
                 </div>
                 <div className="cusc-ribbon-group-title">{t('grp.pageSetup')}</div>
               </div>

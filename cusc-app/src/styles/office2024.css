@@ -798,6 +798,148 @@ html, body, #root {
   color: #103f91;
 }
 
+/* Unified Office Color Picker Popover */
+.cusc-color-picker-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cusc-color-split-btn {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+.cusc-color-split-btn:hover {
+  background: #f0f0f0;
+  border-color: #dcdcdc;
+}
+
+.cusc-color-arrow {
+  border: none;
+  background: transparent;
+  padding: 4px 3px;
+  font-size: 9px;
+  color: #555;
+  cursor: pointer;
+  border-radius: 0 4px 4px 0;
+}
+
+.cusc-color-arrow:hover {
+  background: #e2e2e2;
+}
+
+.cusc-color-popover {
+  position: fixed;
+  z-index: 9800;
+  width: 242px;
+  background: #ffffff;
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  padding: 8px 10px;
+}
+
+.cusc-color-pop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #242424;
+  margin-bottom: 6px;
+}
+
+.cusc-color-auto-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fafafa;
+  border: 1px solid #dcdcdc;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.cusc-color-auto-btn:hover {
+  background: #eef4fc;
+  border-color: #0f6cbd;
+}
+
+.cusc-color-auto-box {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #185abd;
+  color: #185abd;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 11px;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.cusc-color-section-label {
+  font-size: 10.5px;
+  color: #666;
+  margin: 4px 0;
+  font-weight: 600;
+}
+
+.cusc-color-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.cusc-color-recent-row {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.cusc-color-swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.cusc-color-swatch:hover {
+  transform: scale(1.18);
+  outline: 1.5px solid #185abd;
+}
+
+.cusc-color-footer {
+  border-top: 1px solid #ececec;
+  padding-top: 6px;
+}
+
+.cusc-color-custom-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  cursor: pointer;
+  color: #242424;
+}
+
+.cusc-color-custom-btn:hover {
+  background: #f0f0f0;
+}
+
 .cusc-word-hf {
   padding: 12px 72px;
   font-size: 11.5px;
