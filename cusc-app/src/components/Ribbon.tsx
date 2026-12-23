@@ -439,7 +439,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                       value={selectionFormat.fontName}
                       onChange={(e) => e.target.value && onCommand('fontName', e.target.value)}
                     >
-                      <option value="">{selectionFormat.fontName === '' ? '— Mixed —' : ''}</option>
+                      <option value=""> </option>
                       <option value="Calibri">Calibri</option>
                       <option value="Segoe UI">Segoe UI</option>
                       <option value="Times New Roman">Times New Roman</option>
@@ -473,13 +473,13 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className={`cusc-btn compact ${selectionFormat.strike ? 'active-fmt' : ''}`} onClick={() => onCommand('strikeThrough')} {...tip(t('cmd.strike'), t('tip.strike'))}><FluentIcon name="strike" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('superscript')} {...tip(t('cmd.sup'), t('tip.sup'))}><FluentIcon name="sup" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('subscript')} {...tip(t('cmd.sub'), t('tip.sub'))}><FluentIcon name="sub" size={16} /></button>
-                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền chữ (Highlight)' : 'Text Highlight Color')}>
-                      <FluentIcon name="highlight" size={15} />
-                      <input type="color" defaultValue="#fff59d" onChange={(e) => onCommand('hiliteColor', e.target.value)} />
-                    </label>
                     <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color')}>
                       <span style={{ borderBottom: '2.5px solid #d13438', lineHeight: 1 }}>A</span>
                       <input type="color" defaultValue="#1f1f1f" onChange={(e) => onCommand('foreColor', e.target.value)} />
+                    </label>
+                    <label className="cusc-color-split" {...tip(lang === 'vi' ? 'Màu nền chữ (Background Color)' : 'Background Color')}>
+                      <span style={{ background: '#fff59d', padding: '0 3px', borderRadius: 2, lineHeight: 1.2 }}>ab</span>
+                      <input type="color" defaultValue="#fff59d" onChange={(e) => onCommand('hiliteColor', e.target.value)} />
                     </label>
                     <button className="cusc-btn compact" onClick={() => onCommand('removeFormat')} {...tip(t('cmd.clearFmt'), t('tip.clearFmt'))}><FluentIcon name="eraser" size={16} /></button>
                   </div>
