@@ -1,4 +1,25 @@
 export type AppModule = 'home' | 'word' | 'excel' | 'powerpoint';
+export type EditorModule = Exclude<AppModule, 'home'>;
+
+export interface DocumentTab {
+  id: string;
+  title: string;
+  module: EditorModule;
+  dirty?: boolean;
+}
+
+export interface WordPageSettings {
+  margins: 'normal' | 'narrow' | 'moderate' | 'wide';
+  orientation: 'portrait' | 'landscape';
+  pageSize: 'A4' | 'Letter';
+  pageColor: string;
+  columns: 1 | 2 | 3;
+  showRuler: boolean;
+  showNavPane: boolean;
+  showHeaderFooter: boolean;
+  readMode: boolean;
+  zoom: number;
+}
 
 export interface RibbonGroupItem {
   id: string;
@@ -9,6 +30,7 @@ export interface RibbonGroupItem {
   active?: boolean;
   primary?: boolean;
   shortcut?: string;
+  compact?: boolean;
 }
 
 export interface RibbonGroup {
@@ -52,4 +74,11 @@ export interface HealthStats {
   heapMB: number;
   mode: string;
   bridgeOnline: boolean;
+  docsDir?: string;
+}
+
+export interface LocalFileInfo {
+  name: string;
+  sizeBytes: number;
+  updatedAt: string;
 }

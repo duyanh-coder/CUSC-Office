@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppModule, HealthStats } from './types';
+import { AppModule, DocumentTab, EditorModule, HealthStats, LocalFileInfo } from './types';
 import {
   ExcelBadgeIcon,
   FluentIcon,
@@ -13,11 +13,14 @@ import { PowerPointEditor, PowerPointEditorHandle } from './components/PowerPoin
 import { BackstageHome } from './components/BackstageHome';
 
 export const App: React.FC = () => {
-  const [module, setModule] = useState<AppModule>('home');
-  const [activeTab, setActiveTab] = useState('home');
-  const [docTitle, setDocTitle] = useState('Document1');
-  const [statusText, setStatusText] = useState('CUSC-OFFICE Ready | Ultra-lightweight Mode');
+  const [tabs, setTabs] = useState<DocumentTab[]>([
+    { id: 'doc-1', title: 'Document1.docx', module: 'word', dirty: false },
+  ]);
+  const [activeId, setActiveId] = useState<string>('home');
+  const [activeRibbonTab, setActiveRibbonTab] = useState('home');
+  const [statusText, setStatusText] = useState('CUSC Office Ready | Ultra-lightweight Mode');
   const [searchQuery, setSearchQuery] = useState('');
+  const [recentFiles, setRecentFiles] = useState<LocalFileInfo[]>([]);
   const [health, setHealth] = useState<HealthStats>({
     rssMB: 0,
     heapMB: 0,
@@ -25,9 +28,9 @@ export const App: React.FC = () => {
     bridgeOnline: false,
   });
 
-  const wordRef = useRef<WordEditorHandle>(null);
-  const excelRef = useRef<ExcelEditorHandle>(null);
-  const pptRef = useRef<PowerPointEditorHandle>(null);
+  const wordRefs = useRef<Record<string, WordEditorHandle | null>>({});
+  const excelRefs = useRef<Record<string, ExcelEditorHandle | null>>({});
+  const pptRefs = useRef<Record<string, PowerPointEditorHandle | null>>({});
 
   useEffect(() => {
     fetch('/api/health')
@@ -39,51 +42,72 @@ export const App: React.FC = () => {
             heapMB: data.memoryMB.heapUsed,
             mode: 'Direct Local + cusc-bridge',
             bridgeOnline: true,
+            docsDir: data.docsDir,
           });
         }
       })
-      .catch(() => {
-        // Running standalone Vite/WebView2 without bridge is fine
-      });
+      .catch(() => {});
+
+    fetch('/api/files')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.files)) setRecentFiles(data.files);
+      })
+      .catch(() => {});
   }, []);
 
-  const switchModule = (mod: AppModule) => {
-    setModule(mod);
-    setActiveTab('home');
-    if (mod === 'word') setDocTitle('Document1.docx');
-    if (mod === 'excel') setDocTitle('Book1.xlsx');
-    if (mod === 'powerpoint') setDocTitle('Presentation1.pptx');
+  const currentTab = tabs.find((t) => t.id === activeId);
+  const currentModule: AppModule = currentTab ? currentTab.module : 'home';
+
+  const createDocTab = (mod: EditorModule, customTitle?: string) => {
+    const id = `tab-${Date.now()}`;
+    const ext = mod === 'word' ? 'docx' : mod === 'excel' ? 'xlsx' : 'pptx';
+    const prefix = mod === 'word' ? 'Document' : mod === 'excel' ? 'Book' : 'Presentation';
+    const count = tabs.filter((t) => t.module === mod).length + 1;
+    const title = customTitle || `${prefix}${count}.${ext}`;
+    setTabs((prev) => [...prev, { id, title, module: mod, dirty: false }]);
+    setActiveId(id);
+    setActiveRibbonTab('home');
+    return id;
+  };
+
+  const closeTab = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setTabs((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      if (activeId === id) {
+        setActiveId(next.length > 0 ? next[next.length - 1].id : 'home');
+      }
+      return next;
+    });
   };
 
   const handleRibbonSelect = (tabId: string) => {
     if (tabId === 'file') {
-      setModule('home');
+      setActiveId('home');
       return;
     }
-    setActiveTab(tabId);
+    setActiveRibbonTab(tabId);
   };
 
   const handleCommand = (cmd: string, value?: string) => {
-    if (module === 'word') wordRef.current?.execCommand(cmd, value);
-    if (module === 'excel') excelRef.current?.execCommand(cmd, value);
-    if (module === 'powerpoint') pptRef.current?.execCommand(cmd, value);
+    if (!currentTab) return;
+    if (currentTab.module === 'word') wordRefs.current[currentTab.id]?.execCommand(cmd, value);
+    if (currentTab.module === 'excel') excelRefs.current[currentTab.id]?.execCommand(cmd, value);
+    if (currentTab.module === 'powerpoint') pptRefs.current[currentTab.id]?.execCommand(cmd, value);
   };
 
   const handleOpenLocalFile = async (file: File) => {
     const ext = file.name.split('.').pop()?.toLowerCase();
-    setDocTitle(file.name);
     if (ext === 'docx') {
-      setModule('word');
-      setActiveTab('home');
-      setTimeout(() => void wordRef.current?.openDocxFile(file), 50);
+      const id = createDocTab('word', file.name);
+      setTimeout(() => void wordRefs.current[id]?.openDocxFile(file), 60);
     } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
-      setModule('excel');
-      setActiveTab('home');
-      setTimeout(() => void excelRef.current?.openXlsxFile(file), 50);
+      const id = createDocTab('excel', file.name);
+      setTimeout(() => void excelRefs.current[id]?.openXlsxFile(file), 60);
     } else if (ext === 'pptx') {
-      setModule('powerpoint');
-      setActiveTab('home');
-      setTimeout(() => void pptRef.current?.openPptxFile(file), 50);
+      const id = createDocTab('powerpoint', file.name);
+      setTimeout(() => void pptRefs.current[id]?.openPptxFile(file), 60);
     }
   };
 
@@ -92,25 +116,35 @@ export const App: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return;
     if (q.includes('pdf')) handleCommand('exportPdf');
+    else if (q.includes('find') || q.includes('tìm')) handleCommand('toggleFindReplace');
+    else if (q.includes('word count') || q.includes('đếm')) handleCommand('showWordCount');
     else if (q.includes('save') || q.includes('lưu')) {
-      handleCommand(module === 'word' ? 'saveDocx' : module === 'excel' ? 'saveXlsx' : 'savePptx');
-    } else if (q.includes('slide')) switchModule('powerpoint');
-    else if (q.includes('excel') || q.includes('sheet')) switchModule('excel');
-    else if (q.includes('word') || q.includes('doc')) switchModule('word');
+      if (currentTab) {
+        handleCommand(currentTab.module === 'word' ? 'saveDocx' : currentTab.module === 'excel' ? 'saveXlsx' : 'savePptx');
+      }
+    } else if (q.includes('word')) createDocTab('word');
+    else if (q.includes('excel')) createDocTab('excel');
+    else if (q.includes('slide') || q.includes('ppt')) createDocTab('powerpoint');
     setSearchQuery('');
+  };
+
+  const markDirty = (id: string) => {
+    setTabs((prev) => prev.map((t) => (t.id === id && !t.dirty ? { ...t, dirty: true } : t)));
   };
 
   return (
     <div className="cusc-shell">
-      <header className={`cusc-titlebar theme-${module}`}>
+      <header className={`cusc-titlebar theme-${currentModule}`}>
         <div className="cusc-qat">
-          {module !== 'home' && (
+          {currentTab && (
             <>
               <button
                 className="cusc-qat-btn"
                 title="Save"
                 onClick={() =>
-                  handleCommand(module === 'word' ? 'saveDocx' : module === 'excel' ? 'saveXlsx' : 'savePptx')
+                  handleCommand(
+                    currentTab.module === 'word' ? 'saveDocx' : currentTab.module === 'excel' ? 'saveXlsx' : 'savePptx'
+                  )
                 }
               >
                 <FluentIcon name="save" size={15} />
@@ -127,7 +161,7 @@ export const App: React.FC = () => {
             </>
           )}
           <span className="cusc-doc-title">
-            {module === 'home' ? 'CUSC-OFFICE 2024' : `${docTitle} — CUSC-OFFICE`}
+            {currentTab ? `${currentTab.title}${currentTab.dirty ? ' *' : ''} — CUSC Office` : 'CUSC Office 2024'}
           </span>
         </div>
 
@@ -137,46 +171,129 @@ export const App: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={handleQuickSearch}
-            placeholder="Search (Alt+Q): Save, PDF, Word, Excel..."
+            placeholder="Search (Alt+Q): Find, Word Count, PDF..."
           />
         </div>
 
         <div className="cusc-app-switcher">
-          <button className={`cusc-switch-pill ${module === 'home' ? 'active' : ''}`} onClick={() => switchModule('home')}>
-            Home
-          </button>
-          <button className={`cusc-switch-pill ${module === 'word' ? 'active' : ''}`} onClick={() => switchModule('word')}>
-            <WordBadgeIcon size={15} /> Word
-          </button>
-          <button className={`cusc-switch-pill ${module === 'excel' ? 'active' : ''}`} onClick={() => switchModule('excel')}>
-            <ExcelBadgeIcon size={15} /> Excel
-          </button>
           <button
-            className={`cusc-switch-pill ${module === 'powerpoint' ? 'active' : ''}`}
-            onClick={() => switchModule('powerpoint')}
+            className={`cusc-switch-pill ${activeId === 'home' ? 'active' : ''}`}
+            onClick={() => setActiveId('home')}
           >
-            <PowerPointBadgeIcon size={15} /> PowerPoint
+            CUSC Hub
+          </button>
+          <button className="cusc-switch-pill" onClick={() => createDocTab('word')}>
+            <WordBadgeIcon size={15} /> + Word
+          </button>
+          <button className="cusc-switch-pill" onClick={() => createDocTab('excel')}>
+            <ExcelBadgeIcon size={15} /> + Excel
+          </button>
+          <button className="cusc-switch-pill" onClick={() => createDocTab('powerpoint')}>
+            <PowerPointBadgeIcon size={15} /> + PPT
           </button>
         </div>
       </header>
 
-      {module !== 'home' && (
-        <Ribbon module={module} activeTab={activeTab} onSelectTab={handleRibbonSelect} onCommand={handleCommand} />
+      {/* WPS-Style Multi-Document Tab Bar */}
+      <div className="cusc-doctabs">
+        <div
+          className={`cusc-doctab ${activeId === 'home' ? 'active' : ''}`}
+          onClick={() => setActiveId('home')}
+        >
+          <span>🏠 CUSC Office Hub</span>
+        </div>
+        {tabs.map((tab) => (
+          <div
+            key={tab.id}
+            className={`cusc-doctab ${activeId === tab.id ? 'active' : ''}`}
+            onClick={() => {
+              setActiveId(tab.id);
+              setActiveRibbonTab('home');
+            }}
+          >
+            {tab.module === 'word' && <WordBadgeIcon size={14} />}
+            {tab.module === 'excel' && <ExcelBadgeIcon size={14} />}
+            {tab.module === 'powerpoint' && <PowerPointBadgeIcon size={14} />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {tab.title}
+              {tab.dirty ? ' *' : ''}
+            </span>
+            <button className="cusc-doctab-close" title="Đóng tab" onClick={(e) => closeTab(tab.id, e)}>
+              ×
+            </button>
+          </div>
+        ))}
+        <button className="cusc-doctab-add" title="Tạo tài liệu Word mới" onClick={() => createDocTab('word')}>
+          <FluentIcon name="plus" size={13} /> New Doc
+        </button>
+      </div>
+
+      {currentTab && (
+        <Ribbon
+          module={currentTab.module}
+          activeTab={activeRibbonTab}
+          onSelectTab={handleRibbonSelect}
+          onCommand={handleCommand}
+        />
       )}
 
       <main className="cusc-workspace">
-        {module === 'home' && (
-          <BackstageHome health={health} onSelectModule={switchModule} onOpenLocalFile={handleOpenLocalFile} />
+        {activeId === 'home' && (
+          <BackstageHome
+            health={health}
+            recentFiles={recentFiles}
+            onCreateDoc={(mod) => createDocTab(mod)}
+            onOpenLocalFile={handleOpenLocalFile}
+            onPrintPdf={() => window.print()}
+          />
         )}
-        {module === 'word' && <WordEditor ref={wordRef} docTitle={docTitle} onStatsChange={setStatusText} />}
-        {module === 'excel' && <ExcelEditor ref={excelRef} docTitle={docTitle} onStatsChange={setStatusText} />}
-        {module === 'powerpoint' && <PowerPointEditor ref={pptRef} docTitle={docTitle} onStatsChange={setStatusText} />}
+
+        {tabs.map((tab) => (
+          <div
+            key={tab.id}
+            style={{
+              display: activeId === tab.id ? 'flex' : 'none',
+              flex: 1,
+              overflow: 'hidden',
+              flexDirection: 'column',
+            }}
+          >
+            {tab.module === 'word' && (
+              <WordEditor
+                ref={(el) => {
+                  wordRefs.current[tab.id] = el;
+                }}
+                docTitle={tab.title}
+                onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
+                onDirty={() => markDirty(tab.id)}
+              />
+            )}
+            {tab.module === 'excel' && (
+              <ExcelEditor
+                ref={(el) => {
+                  excelRefs.current[tab.id] = el;
+                }}
+                docTitle={tab.title}
+                onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
+              />
+            )}
+            {tab.module === 'powerpoint' && (
+              <PowerPointEditor
+                ref={(el) => {
+                  pptRefs.current[tab.id] = el;
+                }}
+                docTitle={tab.title}
+                onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
+              />
+            )}
+          </div>
+        ))}
       </main>
 
       <footer className="cusc-statusbar">
         <span>{statusText}</span>
         <span className="cusc-perf-pill">
-          ● Low-RAM Mode {health.bridgeOnline ? `(${health.rssMB} MB Bridge)` : '(Standalone)'}
+          ● Low-RAM Mode {health.bridgeOnline ? `(${health.rssMB} MB Bridge)` : '(Standalone)'} · Tabs: {tabs.length}
         </span>
       </footer>
     </div>
