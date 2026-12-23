@@ -881,16 +881,16 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           </div>
         </div>
 
-        {/* Multi-page & View Mode Quick Bar */}
+        {/* Clean Office 2024 Footer Bar */}
         <div className="cusc-page-badge-bar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button className="cusc-btn compact" onClick={() => jumpToPage(currentPage - 1)}>◀</button>
+          <div className="cusc-footer-group">
+            <button className="cusc-footer-pill" title="Previous Page" onClick={() => jumpToPage(currentPage - 1)}>◀</button>
             <span>
               <strong>{lang === 'vi' ? 'Trang' : 'Page'} {Math.min(currentPage, wordStats.pages)} / {wordStats.pages}</strong>
             </span>
-            <button className="cusc-btn compact" onClick={() => jumpToPage(currentPage + 1)}>▶</button>
+            <button className="cusc-footer-pill" title="Next Page" onClick={() => jumpToPage(currentPage + 1)}>▶</button>
             <button
-              className="cusc-btn compact"
+              className="cusc-footer-pill"
               onClick={() => {
                 editorRef.current?.focus();
                 document.execCommand('insertHTML', false, '<hr style="border:none;border-top:2px dashed #185abd;margin:24px 0;page-break-after:always;" /><p>Trang mới...</p>');
@@ -899,22 +899,31 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             >
               + {lang === 'vi' ? 'Thêm trang' : 'New Page'}
             </button>
-            <span style={{ color: '#888' }}>|</span>
-            <span>{settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khổ Dọc (Portrait)' : 'Portrait') : (lang === 'vi' ? 'Khổ Ngang (Landscape)' : 'Landscape')}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <button className={`cusc-btn compact ${settings.viewMode === 'print' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'print' }))}>
-              {lang === 'vi' ? 'Ngắt trang' : 'Print Layout'}
+            <span className="cusc-footer-sep" />
+            <button className="cusc-footer-pill" onClick={() => setShowWordCountModal(true)}>
+              {wordStats.words} {lang === 'vi' ? 'từ' : 'words'}
             </button>
-            <button className={`cusc-btn compact ${settings.viewMode === 'web' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'web' }))}>
+            <span className="cusc-footer-sep" />
+            <span>{settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khổ Dọc' : 'Portrait') : (lang === 'vi' ? 'Khổ Ngang' : 'Landscape')}</span>
+          </div>
+
+          <div className="cusc-footer-group">
+            <button className={`cusc-footer-pill ${settings.viewMode === 'print' ? 'active' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'print' }))}>
+              {lang === 'vi' ? 'Ngắt trang' : 'Print'}
+            </button>
+            <button className={`cusc-footer-pill ${settings.viewMode === 'web' ? 'active' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'web' }))}>
               Web
             </button>
-            <button className={`cusc-btn compact ${settings.viewMode === 'outline' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'outline' }))}>
+            <button className={`cusc-footer-pill ${settings.viewMode === 'outline' ? 'active' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'outline' }))}>
               Outline
             </button>
-            <button className={`cusc-btn compact ${settings.viewMode === 'read' ? 'primary' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'read' }))}>
+            <button className={`cusc-footer-pill ${settings.viewMode === 'read' ? 'active' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'read' }))}>
               Reading
             </button>
+            <span className="cusc-footer-sep" />
+            <button className="cusc-footer-pill" onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 15) }))}>−</button>
+            <span style={{ minWidth: 34, textAlign: 'center', fontWeight: 600 }}>{settings.zoom}%</span>
+            <button className="cusc-footer-pill" onClick={() => setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 15) }))}>+</button>
           </div>
         </div>
       </div>
