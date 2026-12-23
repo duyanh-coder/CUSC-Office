@@ -1,4 +1,4 @@
-# CUSC-OFFICE 2024
+# CUSC-OFFICE v1.0 beta
 
 **CUSC-OFFICE** là bộ ứng dụng văn phòng hợp nhất (Word · Excel · PowerPoint) được xây dựng trên nền tảng mã nguồn **OnlyOffice** (`web-apps`, `sdkjs`, `document-formats`) kết hợp triết lý xử lý trực tiếp tại máy của **LibreOffice**, cùng giao diện và quy trình thao tác chuẩn **Microsoft Office 2024**.
 
