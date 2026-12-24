@@ -190,8 +190,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [imgMixer, setImgMixer] = useState({ brightness: 0, contrast: 0, saturate: 0 });
   const [showCustomPaperModal, setShowCustomPaperModal] = useState(false);
   const [showHeaderFooterModal, setShowHeaderFooterModal] = useState(false);
-  const [headerText, setHeaderText] = useState(`${docTitle} — CUSC OFFICE`);
-  const [footerText, setFooterText] = useState('CUSC Software');
+  const [headerText, setHeaderText] = useState('');
+  const [footerText, setFooterText] = useState('');
   const [showHelpModal, setShowHelpModal] = useState(false);
 
   const syncImgOverlay = () => {
@@ -288,6 +288,35 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           }
         : PAPER_DIMENSIONS_PX[settings.pageSize];
     const pageUnitH = settings.orientation === 'portrait' ? baseSize.h : baseSize.w;
+
+    // MS Word-style block pagination: push blocks that cross Footer+Gap+Header reserved zone onto next page
+    if (settings.viewMode === 'print') {
+      const blocks = Array.from(el.children) as HTMLElement[];
+      blocks.forEach((b) => {
+        if (b.dataset.pagePush) {
+          b.style.marginTop = '';
+          delete b.dataset.pagePush;
+        }
+      });
+      const footerReserve = 58;
+      const headerReserve = 58;
+      for (const b of blocks) {
+        const top = b.offsetTop;
+        const bottom = top + b.offsetHeight;
+        const pageIdx = Math.floor(top / pageUnitH);
+        const pageEnd = (pageIdx + 1) * pageUnitH;
+        const safeBottom = pageEnd - footerReserve;
+        if (bottom > safeBottom && b.offsetHeight < pageUnitH - footerReserve - headerReserve) {
+          const nextContentStart = pageEnd + headerReserve;
+          const pushPx = Math.max(0, nextContentStart - top);
+          if (pushPx > 0) {
+            b.style.marginTop = `${pushPx}px`;
+            b.dataset.pagePush = '1';
+          }
+        }
+      }
+    }
+
     const pages = Math.max(1, Math.ceil(el.scrollHeight / pageUnitH));
 
     setWordStats({ pages, words, chars, charsNoSpace, paragraphs });
@@ -1102,52 +1131,74 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 const hideOnFirst = pageNum === 1 && settings.differentFirstPage;
                 const numLabel = hideOnFirst ? '' : formatPageNum(pageNum, wordStats.pages);
                 const pageTop = idx * pageMinHeight;
+                const sheetBg = isReadMode ? '#fdf8ee' : settings.pageColor;
                 return (
                   <React.Fragment key={`pg-chrome-${pageNum}`}>
-                    {settings.showHeaderFooter && !hideOnFirst && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: pageTop + 16,
-                          left: 64,
-                          right: 64,
-                          display: 'flex',
-                          justifyContent: settings.pageNumberPosition === 'top-right' ? 'space-between' : 'flex-start',
-                          fontSize: 11,
-                          color: '#777',
-                          pointerEvents: 'none',
-                          zIndex: 4,
-                        }}
-                      >
-                        <span>{headerText}</span>
-                        {settings.pageNumberPosition === 'top-right' && numLabel && <strong>{numLabel}</strong>}
-                      </div>
-                    )}
-                    {settings.showHeaderFooter && !hideOnFirst && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: pageTop + pageMinHeight - 36,
-                          left: 64,
-                          right: 64,
-                          display: 'flex',
-                          justifyContent:
-                            settings.pageNumberPosition === 'bottom-center'
-                              ? 'center'
-                              : settings.pageNumberPosition === 'bottom-left'
-                              ? 'flex-start'
-                              : 'space-between',
-                          fontSize: 11,
-                          color: '#777',
-                          pointerEvents: 'none',
-                          zIndex: 4,
-                          gap: 12,
-                        }}
-                      >
-                        {settings.pageNumberPosition === 'bottom-right' && <span>{footerText}</span>}
-                        {settings.pageNumberPosition !== 'top-right' && numLabel && <strong>{numLabel}</strong>}
-                      </div>
-                    )}
+                    {/* Opaque Header Zone */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: pageTop,
+                        left: 0,
+                        right: 0,
+                        height: 52,
+                        padding: '18px 72px 6px',
+                        background: sheetBg,
+                        display: 'flex',
+                        alignItems: 'flex-end',
+                        justifyContent: settings.pageNumberPosition === 'top-right' ? 'space-between' : 'flex-start',
+                        fontSize: 11,
+                        color: '#6b7280',
+                        borderBottom: settings.showHeaderFooter && (headerText || (settings.pageNumberPosition === 'top-right' && numLabel)) ? '1px solid #ececec' : 'none',
+                        cursor: 'pointer',
+                        zIndex: 4,
+                      }}
+                      title={lang === 'vi' ? 'Nhấp để chỉnh Header / Số trang' : 'Click to edit Header / Page Number'}
+                      onClick={() => setShowHeaderFooterModal(true)}
+                    >
+                      {settings.showHeaderFooter && !hideOnFirst && <span>{headerText}</span>}
+                      {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'top-right' && numLabel && (
+                        <strong>{numLabel}</strong>
+                      )}
+                    </div>
+
+                    {/* Opaque Footer Zone */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: pageTop + pageMinHeight - 58,
+                        left: 0,
+                        right: 0,
+                        height: 48,
+                        padding: '6px 72px 14px',
+                        background: sheetBg,
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent:
+                          settings.pageNumberPosition === 'bottom-center'
+                            ? 'center'
+                            : settings.pageNumberPosition === 'bottom-left'
+                            ? 'flex-start'
+                            : 'space-between',
+                        fontSize: 11,
+                        color: '#6b7280',
+                        borderTop: settings.showHeaderFooter && (footerText || (settings.pageNumberPosition !== 'top-right' && numLabel)) ? '1px solid #ececec' : 'none',
+                        cursor: 'pointer',
+                        zIndex: 4,
+                        gap: 12,
+                      }}
+                      title={lang === 'vi' ? 'Nhấp để chỉnh Footer / Số trang' : 'Click to edit Footer / Page Number'}
+                      onClick={() => setShowHeaderFooterModal(true)}
+                    >
+                      {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'bottom-right' && (
+                        <span>{footerText}</span>
+                      )}
+                      {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition !== 'top-right' && numLabel && (
+                        <strong>{numLabel}</strong>
+                      )}
+                    </div>
+
+                    {/* Clean MS Word Page Gap (no floating badge) */}
                     {pageNum < wordStats.pages && (
                       <div
                         style={{
@@ -1156,31 +1207,14 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                           right: -2,
                           top: pageTop + pageMinHeight - 10,
                           height: 20,
-                          background: '#e2e2e2',
-                          borderTop: '1px solid #c5c5c5',
-                          borderBottom: '1px solid #c5c5c5',
-                          boxShadow: 'inset 0 3px 5px -3px rgba(0,0,0,0.2)',
+                          background: '#e5e5e5',
+                          borderTop: '1px solid #c6c6c6',
+                          borderBottom: '1px solid #c6c6c6',
+                          boxShadow: 'inset 0 4px 6px -4px rgba(0,0,0,0.22), inset 0 -4px 6px -4px rgba(0,0,0,0.16)',
                           pointerEvents: 'none',
                           zIndex: 6,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
                         }}
-                      >
-                        <span
-                          style={{
-                            background: '#ffffff',
-                            border: '1px solid #d0d0d0',
-                            color: '#185abd',
-                            fontSize: 10,
-                            fontWeight: 600,
-                            padding: '0 8px',
-                            borderRadius: 99,
-                          }}
-                        >
-                          {settings.pageSize} · {lang === 'vi' ? `Trang ${pageNum + 1}` : `Page ${pageNum + 1}`}
-                        </span>
-                      </div>
+                      />
                     )}
                   </React.Fragment>
                 );
