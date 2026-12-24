@@ -288,7 +288,7 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: lang === 'vi' ? 'Sáng tối & Tương phản' : 'Brightness & Contrast',
           items: [
-            { id: 'img-mixer', label: 'Mixer (-100..100)', icon: 'paintbrush', command: 'imageToggleMixer', large: true, primary: true },
+            { id: 'img-mixer', label: 'Adjustments', icon: 'paintbrush', command: 'imageToggleMixer', large: true, primary: true },
             { id: 'img-br-up', label: 'Bright +', icon: 'highlight', command: 'imageAdjust', value: 'bright+', large: true },
             { id: 'img-br-dn', label: 'Bright -', icon: 'highlight', command: 'imageAdjust', value: 'bright-', large: true },
             { id: 'img-ct-up', label: 'Contrast +', icon: 'paintbrush', command: 'imageAdjust', value: 'contrast+', large: true },
@@ -709,6 +709,21 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <FluentIcon name="margins" size={18} />
                     <span>Normal</span>
                   </button>
+                  <select
+                    className="cusc-select"
+                    defaultValue="A4"
+                    title={lang === 'vi' ? 'Khổ giấy (Paper Size)' : 'Paper Size'}
+                    onChange={(e) => onCommand('setPaperSize', e.target.value)}
+                  >
+                    <option value="A4">A4 (210×297mm)</option>
+                    <option value="A3">A3 (297×420mm)</option>
+                    <option value="A5">A5 (148×210mm)</option>
+                    <option value="B4">B4 (250×353mm)</option>
+                    <option value="B5">B5 (176×250mm)</option>
+                    <option value="Letter">Letter (8.5×11in)</option>
+                    <option value="Legal">Legal (8.5×14in)</option>
+                    <option value="Custom">Custom...</option>
+                  </select>
                   <ColorPickerButton
                     title={lang === 'vi' ? 'Màu nền trang (Page Color)' : 'Page Color'}
                     lang={lang}

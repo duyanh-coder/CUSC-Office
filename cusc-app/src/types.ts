@@ -11,6 +11,7 @@ export interface DocumentTab {
 }
 
 export type WordViewMode = 'print' | 'web' | 'outline' | 'read';
+export type PaperSizeKey = 'A3' | 'A4' | 'A5' | 'B4' | 'B5' | 'Letter' | 'Legal' | 'Custom';
 
 export interface SelectionFormatState {
   fontName: string; // '' when mixed across selection
@@ -24,7 +25,9 @@ export interface SelectionFormatState {
 export interface WordPageSettings {
   margins: 'normal' | 'narrow' | 'moderate' | 'wide';
   orientation: 'portrait' | 'landscape';
-  pageSize: 'A4' | 'Letter';
+  pageSize: PaperSizeKey;
+  customWidthMm: number;
+  customHeightMm: number;
   pageColor: string;
   columns: 1 | 2 | 3;
   showRuler: boolean;

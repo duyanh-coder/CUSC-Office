@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
-import { Lang, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
+import { Lang, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
 
 export interface WordEditorHandle {
@@ -23,6 +23,16 @@ interface HeadingNode {
   text: string;
   level: string;
 }
+
+const PAPER_DIMENSIONS_PX: Record<Exclude<PaperSizeKey, 'Custom'>, { w: number; h: number; label: string }> = {
+  A3: { w: 1123, h: 1587, label: 'A3' },
+  A4: { w: 794, h: 1123, label: 'A4' },
+  A5: { w: 559, h: 794, label: 'A5' },
+  B4: { w: 945, h: 1334, label: 'B4' },
+  B5: { w: 665, h: 945, label: 'B5' },
+  Letter: { w: 816, h: 1056, label: 'Letter' },
+  Legal: { w: 816, h: 1344, label: 'Legal' },
+};
 
 const MARGIN_PX: Record<WordPageSettings['margins'], string> = {
   normal: '72px 76px',
@@ -152,6 +162,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     margins: 'normal',
     orientation: 'portrait',
     pageSize: 'A4',
+    customWidthMm: 210,
+    customHeightMm: 297,
     pageColor: '#ffffff',
     columns: 1,
     showRuler: true,
@@ -171,6 +183,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [cropInset, setCropInset] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
   const [showMixer, setShowMixer] = useState(false);
   const [imgMixer, setImgMixer] = useState({ brightness: 0, contrast: 0, saturate: 0 });
+  const [showCustomPaperModal, setShowCustomPaperModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
 
   const syncImgOverlay = () => {
@@ -259,12 +272,19 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     const chars = text.length;
     const charsNoSpace = text.replace(/\s+/g, '').length;
     const paragraphs = trimmed ? trimmed.split(/\n+/).length : 0;
-    const pageUnitH = settings.orientation === 'portrait' ? 1050 : 740;
+    const baseSize =
+      settings.pageSize === 'Custom'
+        ? {
+            w: Math.round((settings.customWidthMm / 25.4) * 96),
+            h: Math.round((settings.customHeightMm / 25.4) * 96),
+          }
+        : PAPER_DIMENSIONS_PX[settings.pageSize];
+    const pageUnitH = settings.orientation === 'portrait' ? baseSize.h : baseSize.w;
     const pages = Math.max(1, Math.ceil(el.scrollHeight / pageUnitH));
 
     setWordStats({ pages, words, chars, charsNoSpace, paragraphs });
     onStatsChange(
-      `Page ${Math.min(currentPage, pages)} / ${pages} | Words: ${words} | ${settings.orientation === 'portrait' ? 'Portrait' : 'Landscape'} | ${settings.viewMode.toUpperCase()} | Zoom: ${settings.zoom}%`
+      `Page ${Math.min(currentPage, pages)} / ${pages} | ${settings.pageSize} ${settings.orientation === 'portrait' ? 'Portrait' : 'Landscape'} | Words: ${words} | Zoom: ${settings.zoom}%`
     );
 
     const foundHeadings: HeadingNode[] = [];
@@ -283,7 +303,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
   useEffect(() => {
     refreshHeadingsAndStats();
-  }, [settings.zoom, settings.orientation, settings.viewMode, currentPage]);
+  }, [settings.zoom, settings.orientation, settings.pageSize, settings.customWidthMm, settings.customHeightMm, settings.viewMode, currentPage]);
 
   const exportDocx = async () => {
     const el = editorRef.current;
@@ -476,6 +496,13 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           return;
         case 'setMargins':
           if (value) setSettings((s) => ({ ...s, margins: value as WordPageSettings['margins'] }));
+          return;
+        case 'setPaperSize':
+          if (value === 'Custom') {
+            setShowCustomPaperModal(true);
+          } else if (value) {
+            setSettings((s) => ({ ...s, pageSize: value as PaperSizeKey }));
+          }
           return;
         case 'setOrientation':
           if (value === 'portrait' || value === 'landscape') {
@@ -881,16 +908,22 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     },
   }));
 
-  const pageWidth = settings.orientation === 'portrait' ? 794 : 1123;
-  const pageMinHeight = settings.orientation === 'portrait' ? 1123 : 794;
+  const basePaper =
+    settings.pageSize === 'Custom'
+      ? {
+          w: Math.max(300, Math.round((settings.customWidthMm / 25.4) * 96)),
+          h: Math.max(300, Math.round((settings.customHeightMm / 25.4) * 96)),
+        }
+      : PAPER_DIMENSIONS_PX[settings.pageSize];
+  const pageWidth = settings.orientation === 'portrait' ? basePaper.w : basePaper.h;
+  const pageMinHeight = settings.orientation === 'portrait' ? basePaper.h : basePaper.w;
   const isReadMode = settings.viewMode === 'read';
   const scrollWrapRef = useRef<HTMLDivElement>(null);
 
   const jumpToPage = (targetPage: number) => {
     const p = Math.max(1, Math.min(wordStats.pages, targetPage));
     setCurrentPage(p);
-    const unit = settings.orientation === 'portrait' ? 1050 : 740;
-    scrollWrapRef.current?.scrollTo({ top: (p - 1) * unit, behavior: 'smooth' });
+    scrollWrapRef.current?.scrollTo({ top: (p - 1) * pageMinHeight, behavior: 'smooth' });
   };
 
   return (
@@ -1006,6 +1039,38 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 }}
               />
             )}
+            {settings.viewMode === 'print' &&
+              wordStats.pages > 1 &&
+              Array.from({ length: wordStats.pages - 1 }, (_, idx) => (
+                <div
+                  key={`pb-${idx + 2}`}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: (idx + 1) * pageMinHeight,
+                    borderTop: '2px dashed #c4d3e8',
+                    pointerEvents: 'none',
+                    zIndex: 5,
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    paddingRight: 12,
+                  }}
+                >
+                  <span
+                    style={{
+                      background: '#e8f1fb',
+                      color: '#185abd',
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: '1px 7px',
+                      borderRadius: '0 0 4px 4px',
+                    }}
+                  >
+                    {settings.pageSize} · {lang === 'vi' ? `Trang ${idx + 2}` : `Page ${idx + 2}`}
+                  </span>
+                </div>
+              ))}
             {showWatermark && (
               <div
                 style={{
@@ -1139,7 +1204,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               {wordStats.words} {lang === 'vi' ? 'từ' : 'words'}
             </button>
             <span className="cusc-footer-sep" />
-            <span>{settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khổ Dọc' : 'Portrait') : (lang === 'vi' ? 'Khổ Ngang' : 'Landscape')}</span>
+            <span>{settings.pageSize} · {settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khổ Dọc' : 'Portrait') : (lang === 'vi' ? 'Khổ Ngang' : 'Landscape')}</span>
           </div>
 
           <div className="cusc-footer-group">
@@ -1156,20 +1221,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               Reading
             </button>
             <span className="cusc-footer-sep" />
-            <div className="cusc-office-slider-wrap" style={{ width: 120, gap: 4 }}>
-              <button className="cusc-office-slider-step" style={{ fontSize: 13 }} onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 10) }))}>−</button>
-              <input
-                className="cusc-office-slider"
-                type="range"
-                min={50}
-                max={200}
-                step={5}
-                value={settings.zoom}
-                onChange={(e) => setSettings((s) => ({ ...s, zoom: Number(e.target.value) }))}
-              />
-              <button className="cusc-office-slider-step" style={{ fontSize: 13 }} onClick={() => setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 10) }))}>+</button>
-            </div>
-            <span style={{ minWidth: 34, textAlign: 'center', fontWeight: 600 }}>{settings.zoom}%</span>
+            <button className="cusc-footer-pill" title="Zoom Out" onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 10) }))}>−</button>
+            <span style={{ minWidth: 38, textAlign: 'center', fontWeight: 600 }}>{settings.zoom}%</span>
+            <button className="cusc-footer-pill" title="Zoom In" onClick={() => setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 10) }))}>+</button>
           </div>
         </div>
       </div>
@@ -1266,7 +1320,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             if (showCropBar) applyRealCrop(cropInset);
             setShowCropBar((v) => !v);
           }}>{showCropBar ? '✓ Apply Crop' : '✂ Crop'}</button>
-          <button className={`cusc-btn compact ${showMixer ? 'active-fmt' : ''}`} onClick={() => setShowMixer((v) => !v)}>🎛 Mixer</button>
+          <button className={`cusc-btn compact ${showMixer ? 'active-fmt' : ''}`} onClick={() => setShowMixer((v) => !v)}>🎛 Adjustments</button>
           <button className="cusc-btn compact" onClick={() => {
             if (activeImgRef.current) {
               const next = (Number(activeImgRef.current.dataset.rot || '0') + 90) % 360;
@@ -1295,7 +1349,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           style={{ left: Math.min((imgFloatPos?.x ?? 40), window.innerWidth - 290), top: (imgFloatPos?.y ?? 100) + 38 }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <strong style={{ fontSize: 12.5 }}>Image Adjustments (-100 .. 0 .. +100)</strong>
+            <strong style={{ fontSize: 12.5 }}>Image Adjustments</strong>
             <button className="cusc-doctab-close" onClick={() => setShowMixer(false)}>×</button>
           </div>
           {(['brightness', 'contrast', 'saturate'] as const).map((key) => (
@@ -1366,6 +1420,43 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               Reset (0)
             </button>
             <button className="cusc-btn primary compact" onClick={() => setShowMixer(false)}>OK</button>
+          </div>
+        </div>
+      )}
+
+      {showCustomPaperModal && (
+        <div className="cusc-modal-backdrop" onClick={() => setShowCustomPaperModal(false)}>
+          <div className="cusc-modal" style={{ width: 320 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Kích thước giấy tùy chỉnh (mm)' : 'Custom Paper Size (mm)'}</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Chiều rộng (mm):' : 'Width (mm):'}</span>
+                <input
+                  type="number"
+                  min={80}
+                  max={600}
+                  value={settings.customWidthMm}
+                  onChange={(e) => setSettings((s) => ({ ...s, customWidthMm: Number(e.target.value) || 210 }))}
+                  style={{ width: 90, padding: '4px 6px' }}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Chiều cao (mm):' : 'Height (mm):'}</span>
+                <input
+                  type="number"
+                  min={80}
+                  max={800}
+                  value={settings.customHeightMm}
+                  onChange={(e) => setSettings((s) => ({ ...s, customHeightMm: Number(e.target.value) || 297 }))}
+                  style={{ width: 90, padding: '4px 6px' }}
+                />
+              </label>
+            </div>
+            <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="cusc-btn primary" onClick={() => { setSettings((s) => ({ ...s, pageSize: 'Custom' })); setShowCustomPaperModal(false); }}>
+                OK
+              </button>
+            </div>
           </div>
         </div>
       )}
