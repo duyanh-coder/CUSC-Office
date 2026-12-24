@@ -1,0 +1,12 @@
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\obj\Release\CuscOffice.csprojResolveAssemblyReference.cache
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\Resources\cusc-logo.png
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\CuscOffice.exe
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\CuscOffice.pdb
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\mscorlib.dll
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\normidna.nlp
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\normnfc.nlp
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\normnfd.nlp
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\normnfkc.nlp
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\bin\Release\normnfkd.nlp
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\obj\Release\CuscOffice.exe
+e:\Learning\CDAOffice\CuscOfficeStudio\CuscOffice\obj\Release\CuscOffice.pdb
