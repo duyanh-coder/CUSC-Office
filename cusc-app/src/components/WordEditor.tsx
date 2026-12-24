@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
-import { Lang, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
+import { Lang, PageNumberFormat, PageNumberPosition, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
 import { isNativeDesktop, nativeExportPdf, nativeOpenFile, nativePrintSystem, nativeSaveFile } from '../utils/nativeBridge';
 
@@ -171,6 +171,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     showRuler: true,
     showNavPane: false,
     showHeaderFooter: true,
+    differentFirstPage: false,
+    pageNumberFormat: 'page_x_of_y',
+    pageNumberPosition: 'bottom-right',
     showPageGuides: true,
     viewMode: 'print',
     zoom: 100,
@@ -186,6 +189,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showMixer, setShowMixer] = useState(false);
   const [imgMixer, setImgMixer] = useState({ brightness: 0, contrast: 0, saturate: 0 });
   const [showCustomPaperModal, setShowCustomPaperModal] = useState(false);
+  const [showHeaderFooterModal, setShowHeaderFooterModal] = useState(false);
+  const [headerText, setHeaderText] = useState(`${docTitle} — CUSC OFFICE`);
+  const [footerText, setFooterText] = useState('CUSC Software');
   const [showHelpModal, setShowHelpModal] = useState(false);
 
   const syncImgOverlay = () => {
@@ -298,6 +304,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     });
     setHeadings(foundHeadings);
   };
+
+  useEffect(() => {
+    if (editorRef.current) {
+      editorRef.current.spellcheck = spellCheck;
+    }
+  }, [spellCheck]);
 
   useEffect(() => {
     if (historyRef.current.length === 0) pushHistory(true);
@@ -510,6 +522,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           return;
         case 'toggleHeaderFooter':
           setSettings((s) => ({ ...s, showHeaderFooter: !s.showHeaderFooter }));
+          return;
+        case 'openHeaderFooterModal':
+          setShowHeaderFooterModal(true);
           return;
         case 'togglePageGuides':
           setSettings((s) => ({ ...s, showPageGuides: !s.showPageGuides }));
@@ -923,6 +938,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         case 'toggleSpellCheck':
           setSpellCheck((v) => !v);
           return;
+        case 'hideSpellErrors':
+          setSpellCheck(false);
+          return;
         case 'toggleTrackChanges':
           setTrackChanges((v) => !v);
           return;
@@ -951,6 +969,13 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const pageMinHeight = settings.orientation === 'portrait' ? basePaper.h : basePaper.w;
   const isReadMode = settings.viewMode === 'read';
   const scrollWrapRef = useRef<HTMLDivElement>(null);
+
+  const formatPageNum = (pageNum: number, total: number) => {
+    if (settings.pageNumberFormat === 'none') return '';
+    if (settings.pageNumberFormat === 'number') return String(pageNum);
+    if (settings.pageNumberFormat === 'page_x') return lang === 'vi' ? `Trang ${pageNum}` : `Page ${pageNum}`;
+    return lang === 'vi' ? `Trang ${pageNum} / ${total}` : `Page ${pageNum} of ${total}`;
+  };
 
   const jumpToPage = (targetPage: number) => {
     const p = Math.max(1, Math.min(wordStats.pages, targetPage));
@@ -1072,37 +1097,94 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               />
             )}
             {settings.viewMode === 'print' &&
-              wordStats.pages > 1 &&
-              Array.from({ length: wordStats.pages - 1 }, (_, idx) => (
-                <div
-                  key={`pb-${idx + 2}`}
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    top: (idx + 1) * pageMinHeight,
-                    borderTop: '2px dashed #c4d3e8',
-                    pointerEvents: 'none',
-                    zIndex: 5,
-                    display: 'flex',
-                    justifyContent: 'flex-end',
-                    paddingRight: 12,
-                  }}
-                >
-                  <span
-                    style={{
-                      background: '#e8f1fb',
-                      color: '#185abd',
-                      fontSize: 10,
-                      fontWeight: 700,
-                      padding: '1px 7px',
-                      borderRadius: '0 0 4px 4px',
-                    }}
-                  >
-                    {settings.pageSize} · {lang === 'vi' ? `Trang ${idx + 2}` : `Page ${idx + 2}`}
-                  </span>
-                </div>
-              ))}
+              Array.from({ length: wordStats.pages }, (_, idx) => {
+                const pageNum = idx + 1;
+                const hideOnFirst = pageNum === 1 && settings.differentFirstPage;
+                const numLabel = hideOnFirst ? '' : formatPageNum(pageNum, wordStats.pages);
+                const pageTop = idx * pageMinHeight;
+                return (
+                  <React.Fragment key={`pg-chrome-${pageNum}`}>
+                    {settings.showHeaderFooter && !hideOnFirst && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: pageTop + 16,
+                          left: 64,
+                          right: 64,
+                          display: 'flex',
+                          justifyContent: settings.pageNumberPosition === 'top-right' ? 'space-between' : 'flex-start',
+                          fontSize: 11,
+                          color: '#777',
+                          pointerEvents: 'none',
+                          zIndex: 4,
+                        }}
+                      >
+                        <span>{headerText}</span>
+                        {settings.pageNumberPosition === 'top-right' && numLabel && <strong>{numLabel}</strong>}
+                      </div>
+                    )}
+                    {settings.showHeaderFooter && !hideOnFirst && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: pageTop + pageMinHeight - 36,
+                          left: 64,
+                          right: 64,
+                          display: 'flex',
+                          justifyContent:
+                            settings.pageNumberPosition === 'bottom-center'
+                              ? 'center'
+                              : settings.pageNumberPosition === 'bottom-left'
+                              ? 'flex-start'
+                              : 'space-between',
+                          fontSize: 11,
+                          color: '#777',
+                          pointerEvents: 'none',
+                          zIndex: 4,
+                          gap: 12,
+                        }}
+                      >
+                        {settings.pageNumberPosition === 'bottom-right' && <span>{footerText}</span>}
+                        {settings.pageNumberPosition !== 'top-right' && numLabel && <strong>{numLabel}</strong>}
+                      </div>
+                    )}
+                    {pageNum < wordStats.pages && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          left: -2,
+                          right: -2,
+                          top: pageTop + pageMinHeight - 10,
+                          height: 20,
+                          background: '#e2e2e2',
+                          borderTop: '1px solid #c5c5c5',
+                          borderBottom: '1px solid #c5c5c5',
+                          boxShadow: 'inset 0 3px 5px -3px rgba(0,0,0,0.2)',
+                          pointerEvents: 'none',
+                          zIndex: 6,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <span
+                          style={{
+                            background: '#ffffff',
+                            border: '1px solid #d0d0d0',
+                            color: '#185abd',
+                            fontSize: 10,
+                            fontWeight: 600,
+                            padding: '0 8px',
+                            borderRadius: 99,
+                          }}
+                        >
+                          {settings.pageSize} · {lang === 'vi' ? `Trang ${pageNum + 1}` : `Page ${pageNum + 1}`}
+                        </span>
+                      </div>
+                    )}
+                  </React.Fragment>
+                );
+              })}
             {showWatermark && (
               <div
                 style={{
@@ -1120,11 +1202,6 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 }}
               >
                 CONFIDENTIAL
-              </div>
-            )}
-            {settings.showHeaderFooter && (
-              <div className="cusc-word-hf" contentEditable suppressContentEditableWarning>
-                {docTitle} — CUSC-OFFICE 2024
               </div>
             )}
             <div
@@ -1202,14 +1279,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 (Read Aloud), mở/lưu trực tiếp <code>.docx</code> và xuất PDF.
               </p>
             </div>
-            {settings.showHeaderFooter && (
-              <div className="cusc-word-hf footer" contentEditable={!isReadMode} suppressContentEditableWarning>
-                <span>CUSC Software</span>
-                <span>
-                  {lang === 'vi' ? `Trang ${Math.min(currentPage, wordStats.pages)} / ${wordStats.pages}` : `Page ${Math.min(currentPage, wordStats.pages)} of ${wordStats.pages}`}
-                </span>
-              </div>
-            )}
+            <div
+              style={{ minHeight: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined }}
+            />
           </div>
         </div>
 
@@ -1237,6 +1309,14 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             </button>
             <span className="cusc-footer-sep" />
             <span>{settings.pageSize} · {settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khổ Dọc' : 'Portrait') : (lang === 'vi' ? 'Khổ Ngang' : 'Landscape')}</span>
+            <span className="cusc-footer-sep" />
+            <button
+              className={`cusc-footer-pill ${spellCheck ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Bật/Tắt kiểm tra chính tả (gạch đỏ)' : 'Toggle Spell Check'}
+              onClick={() => setSpellCheck((v) => !v)}
+            >
+              {lang === 'vi' ? (spellCheck ? 'Chính tả: BẬT' : 'Chính tả: TẮT') : (spellCheck ? 'Spell: ON' : 'Spell: OFF')}
+            </button>
           </div>
 
           <div className="cusc-footer-group">
@@ -1452,6 +1532,63 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               Reset (0)
             </button>
             <button className="cusc-btn primary compact" onClick={() => setShowMixer(false)}>OK</button>
+          </div>
+        </div>
+      )}
+
+      {showHeaderFooterModal && (
+        <div className="cusc-modal-backdrop" onClick={() => setShowHeaderFooterModal(false)}>
+          <div className="cusc-modal" style={{ width: 410 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Đầu trang, Chân trang & Số trang' : 'Header, Footer & Page Numbers'}</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span>Header:</span>
+                <input value={headerText} onChange={(e) => setHeaderText(e.target.value)} style={{ flex: 1, padding: '4px 8px' }} />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span>Footer:</span>
+                <input value={footerText} onChange={(e) => setFooterText(e.target.value)} style={{ flex: 1, padding: '4px 8px' }} />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Định dạng số trang:' : 'Page Number Format:'}</span>
+                <select
+                  className="cusc-select"
+                  value={settings.pageNumberFormat}
+                  onChange={(e) => setSettings((s) => ({ ...s, pageNumberFormat: e.target.value as PageNumberFormat }))}
+                >
+                  <option value="none">{lang === 'vi' ? 'Không đánh số (Ẩn)' : 'None (Remove)'}</option>
+                  <option value="number">1, 2, 3...</option>
+                  <option value="page_x">{lang === 'vi' ? 'Trang 1, Trang 2...' : 'Page 1, Page 2...'}</option>
+                  <option value="page_x_of_y">{lang === 'vi' ? 'Trang 1 / N' : 'Page 1 of N'}</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Vị trí số trang:' : 'Position:'}</span>
+                <select
+                  className="cusc-select"
+                  value={settings.pageNumberPosition}
+                  onChange={(e) => setSettings((s) => ({ ...s, pageNumberPosition: e.target.value as PageNumberPosition }))}
+                >
+                  <option value="bottom-right">{lang === 'vi' ? 'Cuối trang - Phải' : 'Bottom - Right'}</option>
+                  <option value="bottom-center">{lang === 'vi' ? 'Cuối trang - Giữa' : 'Bottom - Center'}</option>
+                  <option value="bottom-left">{lang === 'vi' ? 'Cuối trang - Trái' : 'Bottom - Left'}</option>
+                  <option value="top-right">{lang === 'vi' ? 'Đầu trang - Phải' : 'Top of Page - Right'}</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={settings.differentFirstPage}
+                  onChange={(e) => setSettings((s) => ({ ...s, differentFirstPage: e.target.checked }))}
+                />
+                <span>{lang === 'vi' ? 'Trang đầu khác biệt (ẩn ở trang 1)' : 'Different First Page'}</span>
+              </label>
+            </div>
+            <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="cusc-btn primary" onClick={() => { setSettings((s) => ({ ...s, showHeaderFooter: true })); setShowHeaderFooterModal(false); }}>
+                OK
+              </button>
+            </div>
           </div>
         </div>
       )}

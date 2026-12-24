@@ -46,6 +46,13 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
           ],
         },
         {
+          title: lang === 'vi' ? 'Chính tả & Ngữ pháp' : 'Spelling & Grammar',
+          items: [
+            { id: 'e-spell-toggle', label: lang === 'vi' ? 'Bật/Tắt Chính tả' : 'Spell Check', icon: 'book', command: 'toggleSpellCheck', large: true },
+            { id: 'e-spell-hide', label: lang === 'vi' ? 'Ẩn gạch đỏ' : 'Hide Red Lines', icon: 'eraser', command: 'hideSpellErrors', large: true },
+          ],
+        },
+        {
           title: t('grp.export'),
           items: [
             { id: 'open-docx', label: t('cmd.openDocx'), icon: 'open', command: 'openFile', large: true },
@@ -117,7 +124,10 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         },
         {
           title: t('grp.hf'),
-          items: [{ id: 'hf', label: t('cmd.hf'), icon: 'header-footer', command: 'toggleHeaderFooter', large: true }],
+          items: [
+            { id: 'hf', label: t('cmd.hf'), icon: 'header-footer', command: 'toggleHeaderFooter', large: true },
+            { id: 'hf-dlg', label: lang === 'vi' ? 'Số trang & HF' : 'Page Number', icon: 'plus', command: 'openHeaderFooterModal', large: true },
+          ],
         },
         {
           title: t('grp.text'),

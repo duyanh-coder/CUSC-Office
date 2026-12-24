@@ -12,6 +12,8 @@ export interface DocumentTab {
 
 export type WordViewMode = 'print' | 'web' | 'outline' | 'read';
 export type PaperSizeKey = 'A3' | 'A4' | 'A5' | 'B4' | 'B5' | 'Letter' | 'Legal' | 'Custom';
+export type PageNumberFormat = 'none' | 'number' | 'page_x' | 'page_x_of_y';
+export type PageNumberPosition = 'bottom-right' | 'bottom-center' | 'bottom-left' | 'top-right';
 
 export interface SelectionFormatState {
   fontName: string; // '' when mixed across selection
@@ -33,6 +35,9 @@ export interface WordPageSettings {
   showRuler: boolean;
   showNavPane: boolean;
   showHeaderFooter: boolean;
+  differentFirstPage: boolean;
+  pageNumberFormat: PageNumberFormat;
+  pageNumberPosition: PageNumberPosition;
   showPageGuides: boolean;
   viewMode: WordViewMode;
   zoom: number;
