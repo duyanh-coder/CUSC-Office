@@ -22,8 +22,8 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
     const [slides, setSlides] = useState<SlideItem[]>([
       {
         id: '1',
-        title: 'CUSC-OFFICE 2024',
-        subtitle: 'Bộ ứng dụng văn phòng nhẹ, nhanh, chuẩn Microsoft Office 2024',
+        title: 'CUSC OFFICE',
+        subtitle: 'Bộ ứng dụng văn phòng nhẹ, nhanh, chuẩn Microsoft Office',
         body: '• Khởi động tức thì, hạn chế tối đa RAM & CPU\n• Tương thích .docx, .xlsx, .pptx & xuất PDF trực tiếp',
         notes: 'Slide giới thiệu tổng quan kiến trúc CUSC-OFFICE.',
         theme: 'blue',

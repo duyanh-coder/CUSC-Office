@@ -164,7 +164,7 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: t('grp.docFormat'),
           items: [
-            { id: 'theme-office', label: 'Office 2024', icon: 'paintbrush', command: 'applyDocTheme', value: 'office', large: true },
+            { id: 'theme-office', label: 'CUSC Office', icon: 'paintbrush', command: 'applyDocTheme', value: 'office', large: true },
             { id: 'theme-modern', label: 'Modern Serif', icon: 'paintbrush', command: 'applyDocTheme', value: 'serif', large: true },
             { id: 'clear', label: t('cmd.clearFmt'), icon: 'eraser', command: 'removeFormat', large: true },
           ],
