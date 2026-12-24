@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, SelectionFormatState, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
-import { isNativeDesktop, nativeWindowAction } from './utils/nativeBridge';
+import { isNativeDesktop, nativeWindowAction, onNativeWindowState } from './utils/nativeBridge';
 import {
   ExcelBadgeIcon,
   FluentIcon,
@@ -33,6 +33,7 @@ export const App: React.FC = () => {
   });
   const [statusText, setStatusText] = useState('CUSC Office Ready | Ultra-lightweight Mode');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isWinMaximized, setIsWinMaximized] = useState(false);
   const [recentFiles, setRecentFiles] = useState<LocalFileInfo[]>([]);
   const [health, setHealth] = useState<HealthStats>({
     rssMB: 0,
@@ -44,6 +45,10 @@ export const App: React.FC = () => {
   const wordRefs = useRef<Record<string, WordEditorHandle | null>>({});
   const excelRefs = useRef<Record<string, ExcelEditorHandle | null>>({});
   const pptRefs = useRef<Record<string, PowerPointEditorHandle | null>>({});
+
+  useEffect(() => {
+    return onNativeWindowState((max) => setIsWinMaximized(max));
+  }, []);
 
   useEffect(() => {
     if (isNativeDesktop()) {
@@ -270,9 +275,33 @@ export const App: React.FC = () => {
           </button>
           {isNativeDesktop() && (
             <div className="cusc-win-controls">
-              <button className="cusc-win-btn" title="Minimize" onClick={() => nativeWindowAction('minimize')}>─</button>
-              <button className="cusc-win-btn" title="Maximize / Restore" onClick={() => nativeWindowAction('maximize')}>□</button>
-              <button className="cusc-win-btn close" title="Close" onClick={() => nativeWindowAction('close')}>✕</button>
+              <button className="cusc-win-btn" title="Minimize" onClick={() => nativeWindowAction('minimize')}>
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
+                  <line x1="2" y1="6" x2="10" y2="6" />
+                </svg>
+              </button>
+              <button
+                className="cusc-win-btn"
+                title={isWinMaximized ? 'Restore Down' : 'Maximize'}
+                onClick={() => nativeWindowAction('maximize')}
+              >
+                {isWinMaximized ? (
+                  <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 2.2h5.3a1 1 0 0 1 1 1V8.5" />
+                    <rect x="1.7" y="4" width="6.6" height="6.6" rx="1.2" />
+                  </svg>
+                ) : (
+                  <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="2" width="8" height="8" rx="1.4" />
+                  </svg>
+                )}
+              </button>
+              <button className="cusc-win-btn close" title="Close" onClick={() => nativeWindowAction('close')}>
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
+                  <line x1="2.2" y1="2.2" x2="9.8" y2="9.8" />
+                  <line x1="9.8" y1="2.2" x2="2.2" y2="9.8" />
+                </svg>
+              </button>
             </div>
           )}
         </div>

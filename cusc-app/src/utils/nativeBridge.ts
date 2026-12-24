@@ -76,3 +76,20 @@ export function nativeWindowAction(action: 'minimize' | 'maximize' | 'close' | '
   if (!wv) return;
   wv.postMessage(JSON.stringify({ reqId: '', action: 'window_' + action }));
 }
+
+export function onNativeWindowState(cb: (maximized: boolean) => void): () => void {
+  const wv = window.chrome?.webview;
+  if (!wv) return () => {};
+  const handler = (ev: { data: unknown }) => {
+    try {
+      const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : (ev.data as Record<string, unknown>);
+      if (msg && msg.action === 'window_state') {
+        cb(Boolean(msg.maximized));
+      }
+    } catch {
+      // ignore
+    }
+  };
+  wv.addEventListener('message', handler);
+  return () => wv.removeEventListener('message', handler);
+}

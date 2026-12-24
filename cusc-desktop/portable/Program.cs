@@ -173,6 +173,16 @@ namespace CuscOfficeDesktop
                 var env = await CoreWebView2Environment.CreateAsync(null, userData);
                 await webView.EnsureCoreWebView2Async(env);
 
+                form.SizeChanged += (se, ev) =>
+                {
+                    try
+                    {
+                        bool isMax = form.WindowState == FormWindowState.Maximized;
+                        webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { action = "window_state", maximized = isMax }));
+                    }
+                    catch { }
+                };
+
                 webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
                 webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
