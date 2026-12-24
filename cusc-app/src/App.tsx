@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, SelectionFormatState, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
+import { isNativeDesktop } from './utils/nativeBridge';
 import {
   ExcelBadgeIcon,
   FluentIcon,
@@ -45,6 +46,15 @@ export const App: React.FC = () => {
   const pptRefs = useRef<Record<string, PowerPointEditorHandle | null>>({});
 
   useEffect(() => {
+    if (isNativeDesktop()) {
+      setHealth({
+        rssMB: 45,
+        heapMB: 0,
+        mode: 'Native Windows Desktop Software (Zero HTTP Server)',
+        bridgeOnline: true,
+      });
+      return;
+    }
     fetch('/api/health')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {

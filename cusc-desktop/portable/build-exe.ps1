@@ -26,6 +26,7 @@ Write-Host "[2/2] Compiling true native Windows software (Form + WebView2): $exe
   /resource:"$loaderDll,WV2_LOADER_DLL" `
   /reference:System.Drawing.dll `
   /reference:System.Windows.Forms.dll `
+  /reference:System.Web.Extensions.dll `
   /reference:System.IO.Compression.dll `
   /reference:System.IO.Compression.FileSystem.dll `
   /reference:"$coreDll" `

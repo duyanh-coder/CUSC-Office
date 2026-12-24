@@ -3,10 +3,12 @@ import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
 import { Lang, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
+import { isNativeDesktop, nativeExportPdf, nativeOpenFile, nativePrintSystem, nativeSaveFile } from '../utils/nativeBridge';
 
 export interface WordEditorHandle {
   execCommand: (cmd: string, value?: string) => void;
   openDocxFile: (file: File) => Promise<void>;
+  openDocxBuffer: (arrayBuffer: ArrayBuffer) => Promise<void>;
 }
 
 interface WordEditorProps {
@@ -342,6 +344,15 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
     const doc = new Document({ sections: [{ children }] });
     const blob = await Packer.toBlob(doc);
+    if (isNativeDesktop()) {
+      const buf = await blob.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const savedPath = await nativeSaveFile(`${docTitle.replace(/\.docx$/i, '')}.docx`, btoa(bin));
+      if (savedPath) onStatsChange(`Saved: ${savedPath}`);
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -350,8 +361,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     URL.revokeObjectURL(url);
   };
 
-  const openDocxFile = async (file: File) => {
-    const arrayBuffer = await file.arrayBuffer();
+  const openDocxBuffer = async (arrayBuffer: ArrayBuffer) => {
     const result = await mammoth.convertToHtml(
       { arrayBuffer },
       {
@@ -363,7 +373,6 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     );
     if (editorRef.current) {
       editorRef.current.innerHTML = result.value || '<p></p>';
-      // Normalize imported Word tables so widths/borders/cells render cleanly on A4
       editorRef.current.querySelectorAll('table').forEach((tbl) => {
         tbl.removeAttribute('width');
         tbl.style.width = '100%';
@@ -375,8 +384,13 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           if (!c.style.border) c.style.border = '1px solid #8a8a8a';
         });
       });
+      pushHistory();
       refreshHeadingsAndStats();
     }
+  };
+
+  const openDocxFile = async (file: File) => {
+    await openDocxBuffer(await file.arrayBuffer());
   };
 
   const handleInsertImage = (file: File) => {
@@ -402,6 +416,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
   useImperativeHandle(ref, () => ({
     openDocxFile,
+    openDocxBuffer,
     execCommand: (cmd: string, value?: string) => {
       const el = editorRef.current;
       if (!el) return;
@@ -441,6 +456,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           setShowPrintModal(true);
           return;
         case 'exportPdf': {
+          if (isNativeDesktop()) {
+            void nativeExportPdf(`${docTitle.replace(/\.docx$/i, '')}.pdf`, settings.orientation).then((saved) => {
+              if (saved) onStatsChange(`PDF exported: ${saved}`);
+            });
+            return;
+          }
           const prevTitle = document.title;
           document.title = docTitle.replace(/\.docx$/i, '');
           const styleEl = document.createElement('style');
@@ -454,6 +475,17 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           return;
         }
         case 'openFile':
+          if (isNativeDesktop()) {
+            void nativeOpenFile('Word Documents (*.docx)|*.docx').then((res) => {
+              if (res) {
+                const bin = atob(res.base64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                void openDocxBuffer(bytes.buffer);
+              }
+            });
+            return;
+          }
           fileInputRef.current?.click();
           return;
         case 'insertImage':
@@ -1591,9 +1623,16 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
                   setShowPrintModal(false);
                   setTimeout(() => {
-                    window.print();
-                    hiddenEls.forEach(({ el, prevDisplay }) => (el.style.display = prevDisplay));
-                    styleEl.remove();
+                    if (isNativeDesktop()) {
+                      void nativePrintSystem().finally(() => {
+                        hiddenEls.forEach(({ el, prevDisplay }) => (el.style.display = prevDisplay));
+                        styleEl.remove();
+                      });
+                    } else {
+                      window.print();
+                      hiddenEls.forEach(({ el, prevDisplay }) => (el.style.display = prevDisplay));
+                      styleEl.remove();
+                    }
                   }, 120);
                 }}
               >

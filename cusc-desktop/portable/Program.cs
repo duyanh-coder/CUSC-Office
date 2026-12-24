@@ -1,12 +1,10 @@
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
-using System.Net;
 using System.Reflection;
-using System.Text;
-using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -36,7 +34,7 @@ namespace CuscOfficeDesktop
             ExtractEmbeddedLibraries();
             AppDomain.CurrentDomain.AssemblyResolve += ResolveEmbeddedAssembly;
 
-            RunApp();
+            RunNativeSoftware();
         }
 
         private static Assembly ResolveEmbeddedAssembly(object sender, ResolveEventArgs args)
@@ -75,18 +73,10 @@ namespace CuscOfficeDesktop
             }
         }
 
-        private static void RunApp()
+        private static void RunNativeSoftware()
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-
-            int port = FindFreePort(41780);
-            var listener = new HttpListener();
-            listener.Prefixes.Add("http://127.0.0.1:" + port + "/");
-            listener.Start();
-
-            var serverThread = new Thread(() => ServeLoop(listener)) { IsBackground = true };
-            serverThread.Start();
 
             var form = new Form
             {
@@ -104,126 +94,111 @@ namespace CuscOfficeDesktop
             };
             form.Controls.Add(webView);
 
+            var json = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
+
             form.Load += async (s, e) =>
             {
                 string userData = Path.Combine(AppDataDir, "wv2data");
                 var env = await CoreWebView2Environment.CreateAsync(null, userData);
                 await webView.EnsureCoreWebView2Async(env);
-                webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
-                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
-                webView.CoreWebView2.Navigate("http://127.0.0.1:" + port + "/");
-            };
 
-            form.FormClosed += (s, e) =>
-            {
-                try { listener.Stop(); } catch { }
+                webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+
+                // Map local embedded assets directly without any HTTP server
+                webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    "cusc.office",
+                    WebRoot,
+                    CoreWebView2HostResourceAccessKind.Allow
+                );
+
+                webView.CoreWebView2.WebMessageReceived += async (sender, args) =>
+                {
+                    string reqId = "";
+                    try
+                    {
+                        var msg = json.Deserialize<Dictionary<string, object>>(args.TryGetWebMessageAsString());
+                        reqId = msg.ContainsKey("reqId") ? Convert.ToString(msg["reqId"]) : "";
+                        string action = msg.ContainsKey("action") ? Convert.ToString(msg["action"]) : "";
+
+                        if (action == "openFile")
+                        {
+                            string filter = msg.ContainsKey("filter") ? Convert.ToString(msg["filter"]) : "Office Files (*.docx;*.xlsx;*.pptx)|*.docx;*.xlsx;*.pptx";
+                            using (var dlg = new OpenFileDialog { Filter = filter, InitialDirectory = DocsDir })
+                            {
+                                if (dlg.ShowDialog(form) == DialogResult.OK)
+                                {
+                                    byte[] bytes = File.ReadAllBytes(dlg.FileName);
+                                    webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new
+                                    {
+                                        reqId,
+                                        name = Path.GetFileName(dlg.FileName),
+                                        path = dlg.FileName,
+                                        base64 = Convert.ToBase64String(bytes)
+                                    }));
+                                }
+                                else
+                                {
+                                    webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, cancelled = true }));
+                                }
+                            }
+                        }
+                        else if (action == "saveFile")
+                        {
+                            string defaultName = msg.ContainsKey("defaultName") ? Convert.ToString(msg["defaultName"]) : "Document1.docx";
+                            string base64 = msg.ContainsKey("base64") ? Convert.ToString(msg["base64"]) : "";
+                            using (var dlg = new SaveFileDialog { FileName = defaultName, Filter = "Word Document (*.docx)|*.docx|All Files (*.*)|*.*", InitialDirectory = DocsDir })
+                            {
+                                if (dlg.ShowDialog(form) == DialogResult.OK)
+                                {
+                                    File.WriteAllBytes(dlg.FileName, Convert.FromBase64String(base64));
+                                    webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, path = dlg.FileName }));
+                                }
+                                else
+                                {
+                                    webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, cancelled = true }));
+                                }
+                            }
+                        }
+                        else if (action == "exportPdf")
+                        {
+                            string defaultName = msg.ContainsKey("defaultName") ? Convert.ToString(msg["defaultName"]) : "Document1.pdf";
+                            string orientation = msg.ContainsKey("orientation") ? Convert.ToString(msg["orientation"]) : "portrait";
+                            using (var dlg = new SaveFileDialog { FileName = defaultName, Filter = "PDF Document (*.pdf)|*.pdf", InitialDirectory = DocsDir })
+                            {
+                                if (dlg.ShowDialog(form) == DialogResult.OK)
+                                {
+                                    var printSettings = webView.CoreWebView2.Environment.CreatePrintSettings();
+                                    printSettings.Orientation = orientation == "landscape"
+                                        ? CoreWebView2PrintOrientation.Landscape
+                                        : CoreWebView2PrintOrientation.Portrait;
+                                    printSettings.ShouldPrintBackgrounds = true;
+                                    await webView.CoreWebView2.PrintToPdfAsync(dlg.FileName, printSettings);
+                                    webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, path = dlg.FileName }));
+                                }
+                                else
+                                {
+                                    webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, cancelled = true }));
+                                }
+                            }
+                        }
+                        else if (action == "printSystem")
+                        {
+                            webView.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.System);
+                            webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, ok = true }));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, error = ex.Message }));
+                    }
+                };
+
+                webView.CoreWebView2.Navigate("https://cusc.office/index.html");
             };
 
             Application.Run(form);
-        }
-
-        private static int FindFreePort(int preferred)
-        {
-            for (int p = preferred; p < preferred + 30; p++)
-            {
-                try
-                {
-                    var l = new System.Net.Sockets.TcpListener(IPAddress.Loopback, p);
-                    l.Start();
-                    l.Stop();
-                    return p;
-                }
-                catch { }
-            }
-            return 41850;
-        }
-
-        private static void ServeLoop(HttpListener listener)
-        {
-            while (listener.IsListening)
-            {
-                try
-                {
-                    HttpListenerContext ctx = listener.GetContext();
-                    ThreadPool.QueueUserWorkItem(_ => HandleRequest(ctx));
-                }
-                catch
-                {
-                    break;
-                }
-            }
-        }
-
-        private static void HandleRequest(HttpListenerContext ctx)
-        {
-            try
-            {
-                string path = ctx.Request.Url.AbsolutePath;
-                if (path == "/api/health")
-                {
-                    long rssMb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
-                    string json = "{\"app\":\"CUSC-OFFICE\",\"mode\":\"native-windows-software\",\"memoryMB\":{\"rss\":" + rssMb + ",\"heapUsed\":" + rssMb + "}}";
-                    WriteBytes(ctx.Response, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
-                    return;
-                }
-
-                if (path == "/api/files")
-                {
-                    var sb = new StringBuilder("{\"files\":[");
-                    var files = Directory.GetFiles(DocsDir);
-                    bool first = true;
-                    foreach (var f in files)
-                    {
-                        string ext = Path.GetExtension(f).ToLowerInvariant();
-                        if (ext != ".docx" && ext != ".xlsx" && ext != ".pptx" && ext != ".pdf") continue;
-                        var fi = new FileInfo(f);
-                        if (!first) sb.Append(",");
-                        first = false;
-                        sb.Append("{\"name\":\"").Append(fi.Name.Replace("\"", "\\\"")).Append("\",\"sizeBytes\":").Append(fi.Length).Append(",\"updatedAt\":\"").Append(fi.LastWriteTimeUtc.ToString("o")).Append("\"}");
-                    }
-                    sb.Append("]}");
-                    WriteBytes(ctx.Response, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(sb.ToString()));
-                    return;
-                }
-
-                string rel = path == "/" ? "index.html" : path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-                string filePath = Path.Combine(WebRoot, rel);
-                if (!File.Exists(filePath))
-                {
-                    filePath = Path.Combine(WebRoot, "index.html");
-                }
-
-                byte[] bytes = File.ReadAllBytes(filePath);
-                WriteBytes(ctx.Response, 200, GetMime(Path.GetExtension(filePath)), bytes);
-            }
-            catch
-            {
-                try { ctx.Response.StatusCode = 500; ctx.Response.Close(); } catch { }
-            }
-        }
-
-        private static void WriteBytes(HttpListenerResponse res, int status, string mime, byte[] data)
-        {
-            res.StatusCode = status;
-            res.ContentType = mime;
-            res.ContentLength64 = data.Length;
-            res.OutputStream.Write(data, 0, data.Length);
-            res.OutputStream.Close();
-        }
-
-        private static string GetMime(string ext)
-        {
-            switch (ext.ToLowerInvariant())
-            {
-                case ".html": return "text/html; charset=utf-8";
-                case ".js": return "application/javascript; charset=utf-8";
-                case ".css": return "text/css; charset=utf-8";
-                case ".json": return "application/json; charset=utf-8";
-                case ".png": return "image/png";
-                case ".svg": return "image/svg+xml";
-                case ".ico": return "image/x-icon";
-                default: return "application/octet-stream";
-            }
         }
     }
 }
