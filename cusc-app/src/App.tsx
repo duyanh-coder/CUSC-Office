@@ -263,7 +263,12 @@ export const App: React.FC = () => {
             title={t('app.hub')}
             onClick={() => setActiveId('home')}
           >
-            CUSC Home
+            <img
+              src="/cusc-logo.png"
+              alt="CUSC"
+              style={{ height: 15, width: 'auto', background: '#fff', borderRadius: 2, padding: '0 2px' }}
+            />
+            <span>Home</span>
           </button>
           <button className="cusc-switch-pill" onClick={() => createDocTab('word')}>
             <WordBadgeIcon size={15} /> + Word
