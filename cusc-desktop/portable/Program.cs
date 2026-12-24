@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -11,6 +12,76 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace CuscOfficeDesktop
 {
+    internal class OfficeWindowForm : Form
+    {
+        [DllImport("user32.dll")]
+        public static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+        public OfficeWindowForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            DoubleBuffered = true;
+            Padding = new Padding(1);
+            BackColor = Color.FromArgb(24, 90, 189);
+        }
+
+        public void ToggleMaximize()
+        {
+            if (WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            else
+            {
+                MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
+                WindowState = FormWindowState.Maximized;
+            }
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.Style |= 0x00040000 | 0x00020000 | 0x00010000; // WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+                return cp;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_NCCALCSIZE = 0x0083;
+            const int WM_NCHITTEST = 0x0084;
+            if (m.Msg == WM_NCCALCSIZE && m.WParam.ToInt32() == 1)
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            if (m.Msg == WM_NCHITTEST)
+            {
+                base.WndProc(ref m);
+                if (WindowState == FormWindowState.Normal)
+                {
+                    Point pt = PointToClient(new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF));
+                    int grip = 6;
+                    if (pt.X <= grip && pt.Y <= grip) { m.Result = (IntPtr)13; return; }
+                    if (pt.X >= ClientSize.Width - grip && pt.Y <= grip) { m.Result = (IntPtr)14; return; }
+                    if (pt.X <= grip && pt.Y >= ClientSize.Height - grip) { m.Result = (IntPtr)16; return; }
+                    if (pt.X >= ClientSize.Width - grip && pt.Y >= ClientSize.Height - grip) { m.Result = (IntPtr)17; return; }
+                    if (pt.X <= grip) { m.Result = (IntPtr)10; return; }
+                    if (pt.X >= ClientSize.Width - grip) { m.Result = (IntPtr)11; return; }
+                    if (pt.Y <= grip) { m.Result = (IntPtr)12; return; }
+                    if (pt.Y >= ClientSize.Height - grip) { m.Result = (IntPtr)15; return; }
+                }
+                return;
+            }
+            base.WndProc(ref m);
+        }
+    }
+
     internal static class Program
     {
         private static readonly string AppDataDir = Path.Combine(
@@ -78,9 +149,9 @@ namespace CuscOfficeDesktop
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            var form = new Form
+            var form = new OfficeWindowForm
             {
-                Text = "CUSC OFFICE 2024",
+                Text = "CUSC OFFICE",
                 Width = 1366,
                 Height = 860,
                 MinimumSize = new Size(960, 640),
@@ -106,7 +177,6 @@ namespace CuscOfficeDesktop
                 webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
                 webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
 
-                // Map local embedded assets directly without any HTTP server
                 webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                     "cusc.office",
                     WebRoot,
@@ -121,6 +191,28 @@ namespace CuscOfficeDesktop
                         var msg = json.Deserialize<Dictionary<string, object>>(args.TryGetWebMessageAsString());
                         reqId = msg.ContainsKey("reqId") ? Convert.ToString(msg["reqId"]) : "";
                         string action = msg.ContainsKey("action") ? Convert.ToString(msg["action"]) : "";
+
+                        if (action == "window_minimize")
+                        {
+                            form.WindowState = FormWindowState.Minimized;
+                            return;
+                        }
+                        if (action == "window_maximize")
+                        {
+                            form.ToggleMaximize();
+                            return;
+                        }
+                        if (action == "window_close")
+                        {
+                            form.Close();
+                            return;
+                        }
+                        if (action == "window_drag")
+                        {
+                            OfficeWindowForm.ReleaseCapture();
+                            OfficeWindowForm.SendMessage(form.Handle, 0xA1, 0x2, 0);
+                            return;
+                        }
 
                         if (action == "openFile")
                         {

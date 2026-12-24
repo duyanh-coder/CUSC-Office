@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, SelectionFormatState, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
-import { isNativeDesktop } from './utils/nativeBridge';
+import { isNativeDesktop, nativeWindowAction } from './utils/nativeBridge';
 import {
   ExcelBadgeIcon,
   FluentIcon,
@@ -173,7 +173,16 @@ export const App: React.FC = () => {
 
   return (
     <div className="cusc-shell">
-      <header className={`cusc-titlebar theme-${currentModule}`}>
+      <header
+        className={`cusc-titlebar theme-${currentModule}`}
+        onMouseDown={(e) => {
+          if (!isNativeDesktop()) return;
+          const el = e.target as HTMLElement;
+          if (el.closest('button, input, select, a, label')) return;
+          if (e.detail === 2) nativeWindowAction('maximize');
+          else nativeWindowAction('drag');
+        }}
+      >
         <div className="cusc-qat">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, marginRight: 6 }}>
             <img
@@ -259,6 +268,13 @@ export const App: React.FC = () => {
           <button className="cusc-switch-pill" onClick={() => createDocTab('powerpoint')}>
             <PowerPointBadgeIcon size={15} /> + PPT
           </button>
+          {isNativeDesktop() && (
+            <div className="cusc-win-controls">
+              <button className="cusc-win-btn" title="Minimize" onClick={() => nativeWindowAction('minimize')}>─</button>
+              <button className="cusc-win-btn" title="Maximize / Restore" onClick={() => nativeWindowAction('maximize')}>□</button>
+              <button className="cusc-win-btn close" title="Close" onClick={() => nativeWindowAction('close')}>✕</button>
+            </div>
+          )}
         </div>
       </header>
 

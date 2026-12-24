@@ -70,3 +70,9 @@ export async function nativeExportPdf(defaultName: string, orientation: 'portrai
 export async function nativePrintSystem(): Promise<void> {
   await requestNative('printSystem');
 }
+
+export function nativeWindowAction(action: 'minimize' | 'maximize' | 'close' | 'drag'): void {
+  const wv = window.chrome?.webview;
+  if (!wv) return;
+  wv.postMessage(JSON.stringify({ reqId: '', action: 'window_' + action }));
+}

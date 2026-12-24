@@ -131,6 +131,35 @@ html, body, #root {
   background: rgba(255, 255, 255, 0.28);
 }
 
+.cusc-win-controls {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  gap: 2px;
+}
+
+.cusc-win-btn {
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  width: 32px;
+  height: 28px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cusc-win-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.cusc-win-btn.close:hover {
+  background: #c42b1c;
+}
+
 /* WPS-Style Multi-Document Tab Bar */
 .cusc-doctabs {
   height: 32px;
