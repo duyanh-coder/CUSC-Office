@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
-import { Lang, PageNumberFormat, PageNumberPosition, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
+import { Lang, OfficeOptions, PageNumberFormat, PageNumberPosition, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
 import { isNativeDesktop, nativeExportPdf, nativeOpenFile, nativePrintSystem, nativeSaveFile } from '../utils/nativeBridge';
 
@@ -14,10 +14,13 @@ export interface WordEditorHandle {
 interface WordEditorProps {
   docTitle: string;
   lang: Lang;
+  initialHtml?: string;
+  defaultOptions?: OfficeOptions;
   onStatsChange: (stats: string) => void;
   onContextChange?: (ctx: WordContextType) => void;
   onSelectionFormatChange?: (fmt: SelectionFormatState) => void;
   onDirty?: () => void;
+  onSaved?: () => void;
 }
 
 interface HeadingNode {
@@ -46,7 +49,7 @@ const MARGIN_PX: Record<WordPageSettings['margins'], string> = {
 const SYMBOLS = ['©', '®', '™', '₫', '€', '£', '±', '×', '÷', '≤', '≥', '≠', '→', '★', '✓'];
 
 export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
-  ({ docTitle, lang, onStatsChange, onContextChange, onSelectionFormatChange, onDirty }, ref) => {
+  ({ docTitle, lang, initialHtml, defaultOptions, onStatsChange, onContextChange, onSelectionFormatChange, onDirty, onSaved }, ref) => {
     const t = createTranslator(lang);
     const activeCellRef = useRef<HTMLTableCellElement | null>(null);
     const activeImgRef = useRef<HTMLImageElement | null>(null);
@@ -161,12 +164,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const [settings, setSettings] = useState<WordPageSettings>({
-    margins: 'normal',
-    orientation: 'portrait',
-    pageSize: 'A4',
+    margins: defaultOptions?.defaultMargins || 'normal',
+    orientation: defaultOptions?.defaultOrientation || 'portrait',
+    pageSize: defaultOptions?.defaultPaperSize || 'A4',
     customWidthMm: 210,
     customHeightMm: 297,
-    pageColor: '#ffffff',
+    pageColor: defaultOptions?.defaultPageColor || '#ffffff',
     columns: 1,
     showRuler: true,
     showNavPane: false,
@@ -266,7 +269,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [printMargins, setPrintMargins] = useState<'normal' | 'narrow' | 'wide'>('normal');
   const [showWatermark, setShowWatermark] = useState(false);
   const [showPageBorder, setShowPageBorder] = useState(false);
-  const [spellCheck, setSpellCheck] = useState(true);
+  const [spellCheck, setSpellCheck] = useState(defaultOptions?.defaultSpellCheck ?? true);
   const [trackChanges, setTrackChanges] = useState(false);
   const [copiedStyle, setCopiedStyle] = useState<{ fontName: string; bold: boolean; italic: boolean } | null>(null);
   const [wordStats, setWordStats] = useState({ pages: 1, words: 0, chars: 0, charsNoSpace: 0, paragraphs: 0 });
@@ -341,6 +344,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   }, [spellCheck]);
 
   useEffect(() => {
+    if (initialHtml !== undefined && editorRef.current) {
+      editorRef.current.innerHTML = initialHtml;
+      refreshHeadingsAndStats();
+    }
     if (historyRef.current.length === 0) pushHistory(true);
   }, []);
 
@@ -391,7 +398,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
       let bin = '';
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
       const savedPath = await nativeSaveFile(`${docTitle.replace(/\.docx$/i, '')}.docx`, btoa(bin));
-      if (savedPath) onStatsChange(`Saved: ${savedPath}`);
+      if (savedPath) {
+        onStatsChange(`Saved: ${savedPath}`);
+        onSaved?.();
+      }
       return;
     }
     const url = URL.createObjectURL(blob);
@@ -400,6 +410,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     a.download = `${docTitle.replace(/\.docx$/i, '')}.docx`;
     a.click();
     URL.revokeObjectURL(url);
+    onSaved?.();
   };
 
   const openDocxBuffer = async (arrayBuffer: ArrayBuffer) => {
@@ -1297,6 +1308,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 lineHeight: lineSpacing,
                 columnCount: settings.columns,
                 columnGap: '28px',
+                fontFamily: defaultOptions?.defaultFont || 'Calibri, Segoe UI, sans-serif',
                 borderLeft: trackChanges ? '3px solid #c43e1c' : undefined,
               }}
             >

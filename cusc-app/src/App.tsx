@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, SelectionFormatState, WordContextType } from './types';
+import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, OfficeOptions, PaperSizeKey, SelectionFormatState, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
 import { isNativeDesktop, nativeWindowAction, onNativeWindowState } from './utils/nativeBridge';
 import {
@@ -14,8 +14,72 @@ import { ExcelEditor, ExcelEditorHandle } from './components/ExcelEditor';
 import { PowerPointEditor, PowerPointEditorHandle } from './components/PowerPointEditor';
 import { BackstageHome } from './components/BackstageHome';
 
+const DEFAULT_OPTIONS: OfficeOptions = {
+  lang: 'en',
+  defaultFont: 'Calibri',
+  defaultPaperSize: 'A4',
+  defaultOrientation: 'portrait',
+  defaultMargins: 'normal',
+  defaultSpellCheck: true,
+  defaultPageColor: '#ffffff',
+};
+
+function loadSavedOptions(): OfficeOptions {
+  try {
+    const raw = localStorage.getItem('cusc_office_options_v1');
+    if (raw) return { ...DEFAULT_OPTIONS, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  return DEFAULT_OPTIONS;
+}
+
+const WORD_TEMPLATES: { id: string; titleEn: string; titleVi: string; descEn: string; descVi: string; html: string }[] = [
+  {
+    id: 'blank',
+    titleEn: 'Blank Document',
+    titleVi: 'Trang trắng (Blank)',
+    descEn: 'Clean empty page with your default paper & font settings.',
+    descVi: 'Trang soạn thảo trống theo cấu hình mặc định.',
+    html: '<p><br/></p>',
+  },
+  {
+    id: 'letter',
+    titleEn: 'Official Letter',
+    titleVi: 'Công văn hành chính',
+    descEn: 'Standard Vietnamese/English administrative document layout.',
+    descVi: 'Mẫu Quốc hiệu, Tiêu ngữ, Số/Ký hiệu, Kính gửi, Nơi nhận.',
+    html: `<p style="text-align:center;"><strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong><br/><u>Độc lập - Tự do - Hạnh phúc</u></p><p style="text-align:right;"><em>Cần Thơ, ngày ${new Date().toLocaleDateString('vi-VN')}</em></p><h2 style="text-align:center;">CÔNG VĂN</h2><p><strong>Kính gửi:</strong> Ban Giám đốc / Quý đơn vị</p><p>Nội dung công văn...</p><p style="text-align:right;"><strong>Đơn vị ban hành</strong></p>`,
+  },
+  {
+    id: 'minutes',
+    titleEn: 'Meeting Minutes',
+    titleVi: 'Biên bản cuộc họp',
+    descEn: 'Agenda, attendees, discussion points, and action items.',
+    descVi: 'Thành phần tham dự, nội dung thảo luận và kết luận.',
+    html: `<h1 style="text-align:center;">BIÊN BẢN CUỘC HỌP</h1><p><strong>Thời gian:</strong> ${new Date().toLocaleString('vi-VN')}</p><p><strong>Thành phần tham dự:</strong> ...</p><h2>1. Nội dung cuộc họp</h2><p>Chi tiết thảo luận...</p><h2>2. Kết luận &amp; Phân công</h2><table><tr><th>STT</th><th>Nội dung công việc</th><th>Người phụ trách</th><th>Hạn hoàn thành</th></tr><tr><td>1</td><td>...</td><td>...</td><td>...</td></tr></table>`,
+  },
+  {
+    id: 'report',
+    titleEn: 'Project Report',
+    titleVi: 'Báo cáo tổng hợp',
+    descEn: 'Executive summary, milestones table, and recommendations.',
+    descVi: 'Tóm tắt điều hành, bảng tiến độ và kiến nghị.',
+    html: `<h1>BÁO CÁO TỔNG HỢP</h1><p><em>Người lập: ... | Ngày: ${new Date().toLocaleDateString('vi-VN')}</em></p><h2>1. Tóm tắt kết quả</h2><p>Nhập nội dung tóm tắt...</p><h2>2. Bảng tiến độ thực hiện</h2><table><tr><th>Hạng mục</th><th>Trạng thái</th><th>Ghi chú</th></tr><tr><td>Giai đoạn 1</td><td>Hoàn thành</td><td>Đạt yêu cầu</td></tr></table><h2>3. Đề xuất &amp; Kiến nghị</h2><p>...</p>`,
+  },
+  {
+    id: 'cv',
+    titleEn: 'Resume / CV',
+    titleVi: 'Hồ sơ năng lực (CV)',
+    descEn: 'Clean structured layout for experience, education & skills.',
+    descVi: 'Bố cục chuyên nghiệp cho kinh nghiệm, học vấn và kỹ năng.',
+    html: `<h1>HỌ VÀ TÊN</h1><p>Email: example@cusc.vn | SĐT: 09xx.xxx.xxx | Địa chỉ: Cần Thơ</p><h2>Mục tiêu nghề nghiệp</h2><p>...</p><h2>Kinh nghiệm làm việc</h2><p><strong>Chức danh — Công ty</strong> (2022 - Nay)</p><h2>Học vấn &amp; Kỹ năng</h2><p>...</p>`,
+  },
+];
+
 export const App: React.FC = () => {
-  const [lang, setLang] = useState<Lang>('en');
+  const [options, setOptions] = useState<OfficeOptions>(() => loadSavedOptions());
+  const [lang, setLang] = useState<Lang>(() => loadSavedOptions().lang);
   const t = createTranslator(lang);
   const [tabs, setTabs] = useState<DocumentTab[]>([
     { id: 'doc-1', title: 'Document1.docx', module: 'word', dirty: false },
@@ -32,8 +96,12 @@ export const App: React.FC = () => {
     strike: false,
   });
   const [statusText, setStatusText] = useState('CUSC Office Ready | Ultra-lightweight Mode');
-  const [searchQuery, setSearchQuery] = useState('');
   const [isWinMaximized, setIsWinMaximized] = useState(false);
+  const [showNewTemplateModal, setShowNewTemplateModal] = useState(false);
+  const [showOptionsModal, setShowOptionsModal] = useState(false);
+  const [optionsDraft, setOptionsDraft] = useState<OfficeOptions>(() => loadSavedOptions());
+  const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
+  const [pendingCloseApp, setPendingCloseApp] = useState(false);
   const [recentFiles, setRecentFiles] = useState<LocalFileInfo[]>([]);
   const [health, setHealth] = useState<HealthStats>({
     rssMB: 0,
@@ -86,20 +154,19 @@ export const App: React.FC = () => {
   const currentTab = tabs.find((t) => t.id === activeId);
   const currentModule: AppModule = currentTab ? currentTab.module : 'home';
 
-  const createDocTab = (mod: EditorModule, customTitle?: string) => {
+  const createDocTab = (mod: EditorModule, customTitle?: string, initialHtml?: string) => {
     const id = `tab-${Date.now()}`;
     const ext = mod === 'word' ? 'docx' : mod === 'excel' ? 'xlsx' : 'pptx';
     const prefix = mod === 'word' ? 'Document' : mod === 'excel' ? 'Book' : 'Presentation';
     const count = tabs.filter((t) => t.module === mod).length + 1;
     const title = customTitle || `${prefix}${count}.${ext}`;
-    setTabs((prev) => [...prev, { id, title, module: mod, dirty: false }]);
+    setTabs((prev) => [...prev, { id, title, module: mod, dirty: false, initialHtml }]);
     setActiveId(id);
     setActiveRibbonTab('home');
     return id;
   };
 
-  const closeTab = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const forceCloseTab = (id: string) => {
     setTabs((prev) => {
       const next = prev.filter((t) => t.id !== id);
       if (activeId === id) {
@@ -107,6 +174,24 @@ export const App: React.FC = () => {
       }
       return next;
     });
+  };
+
+  const closeTab = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const target = tabs.find((t) => t.id === id);
+    if (target?.dirty) {
+      setPendingCloseTabId(id);
+      return;
+    }
+    forceCloseTab(id);
+  };
+
+  const requestCloseApp = () => {
+    if (tabs.some((t) => t.dirty)) {
+      setPendingCloseApp(true);
+    } else {
+      nativeWindowAction('close');
+    }
   };
 
   const handleWordContextChange = (ctx: WordContextType) => {
@@ -124,15 +209,19 @@ export const App: React.FC = () => {
   };
 
   const handleCommand = (cmd: string, value?: string) => {
-    if (cmd === 'openNewWordTab') return void createDocTab('word');
+    if (cmd === 'openNewWordTab') {
+      setShowNewTemplateModal(true);
+      return;
+    }
+    if (cmd === 'openOptionsModal') {
+      setOptionsDraft(options);
+      setShowOptionsModal(true);
+      return;
+    }
     if (cmd === 'openNewExcelTab') return void createDocTab('excel');
     if (cmd === 'openNewPptTab') return void createDocTab('powerpoint');
     if (cmd === 'closeCurrentTab' && currentTab) {
-      setTabs((prev) => {
-        const next = prev.filter((t) => t.id !== currentTab.id);
-        setActiveId(next.length > 0 ? next[next.length - 1].id : 'home');
-        return next;
-      });
+      closeTab(currentTab.id);
       return;
     }
     if (!currentTab) return;
@@ -155,25 +244,12 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleQuickSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return;
-    if (q.includes('pdf')) handleCommand('exportPdf');
-    else if (q.includes('find') || q.includes('tìm')) handleCommand('toggleFindReplace');
-    else if (q.includes('word count') || q.includes('đếm')) handleCommand('showWordCount');
-    else if (q.includes('save') || q.includes('lưu')) {
-      if (currentTab) {
-        handleCommand(currentTab.module === 'word' ? 'saveDocx' : currentTab.module === 'excel' ? 'saveXlsx' : 'savePptx');
-      }
-    } else if (q.includes('word')) createDocTab('word');
-    else if (q.includes('excel')) createDocTab('excel');
-    else if (q.includes('slide') || q.includes('ppt')) createDocTab('powerpoint');
-    setSearchQuery('');
-  };
-
   const markDirty = (id: string) => {
     setTabs((prev) => prev.map((t) => (t.id === id && !t.dirty ? { ...t, dirty: true } : t)));
+  };
+
+  const markSaved = (id: string) => {
+    setTabs((prev) => prev.map((t) => (t.id === id ? { ...t, dirty: false } : t)));
   };
 
   return (
@@ -240,17 +316,14 @@ export const App: React.FC = () => {
           </span>
         </div>
 
-        <div className="cusc-search-box">
-          <FluentIcon name="search" size={14} />
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={handleQuickSearch}
-            placeholder={t('app.searchPlaceholder')}
-          />
-        </div>
-
         <div className="cusc-app-switcher">
+          <button
+            className="cusc-switch-pill"
+            title={lang === 'vi' ? 'Cấu hình (Options)' : 'Options'}
+            onClick={() => { setOptionsDraft(options); setShowOptionsModal(true); }}
+          >
+            ⚙ {lang === 'vi' ? 'Cài đặt' : 'Options'}
+          </button>
           <button
             className="cusc-switch-pill"
             title="Switch Language (English / Tiếng Việt)"
@@ -270,7 +343,7 @@ export const App: React.FC = () => {
             />
             <span>Home</span>
           </button>
-          <button className="cusc-switch-pill" onClick={() => createDocTab('word')}>
+          <button className="cusc-switch-pill" onClick={() => setShowNewTemplateModal(true)}>
             <WordBadgeIcon size={15} /> + Word
           </button>
           <button className="cusc-switch-pill" onClick={() => createDocTab('excel')}>
@@ -302,7 +375,7 @@ export const App: React.FC = () => {
                   </svg>
                 )}
               </button>
-              <button className="cusc-win-btn close" title="Close" onClick={() => nativeWindowAction('close')}>
+              <button className="cusc-win-btn close" title="Close" onClick={requestCloseApp}>
                 <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
                   <line x1="2.2" y1="2.2" x2="9.8" y2="9.8" />
                   <line x1="9.8" y1="2.2" x2="2.2" y2="9.8" />
@@ -344,7 +417,7 @@ export const App: React.FC = () => {
             </button>
           </div>
         ))}
-        <button className="cusc-doctab-add" title={t('app.newDoc')} onClick={() => createDocTab('word')}>
+        <button className="cusc-doctab-add" title={t('app.newDoc')} onClick={() => setShowNewTemplateModal(true)}>
           <FluentIcon name="plus" size={13} /> {t('app.newDoc')}
         </button>
       </div>
@@ -390,10 +463,13 @@ export const App: React.FC = () => {
                 }}
                 docTitle={tab.title}
                 lang={lang}
+                initialHtml={tab.initialHtml}
+                defaultOptions={options}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
                 onContextChange={(ctx) => activeId === tab.id && handleWordContextChange(ctx)}
                 onSelectionFormatChange={(fmt) => activeId === tab.id && setSelectionFormat(fmt)}
                 onDirty={() => markDirty(tab.id)}
+                onSaved={() => markSaved(tab.id)}
               />
             )}
             {tab.module === 'excel' && (
@@ -421,9 +497,188 @@ export const App: React.FC = () => {
       <footer className="cusc-statusbar">
         <span>{statusText}</span>
         <span className="cusc-perf-pill">
-          ● Low-RAM Mode {health.bridgeOnline ? `(${health.rssMB} MB Bridge)` : '(Standalone)'} · Tabs: {tabs.length}
+          ● Low-RAM Mode {health.bridgeOnline ? `(${health.rssMB} MB)` : '(Standalone)'} · Tabs: {tabs.length}
         </span>
       </footer>
+
+      {/* New Document Template Picker Modal */}
+      {showNewTemplateModal && (
+        <div className="cusc-modal-backdrop" onClick={() => setShowNewTemplateModal(false)}>
+          <div className="cusc-modal" style={{ width: 540 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Tạo tài liệu mới (Chọn mẫu)' : 'New Document (Choose Template)'}</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {WORD_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  className="cusc-home-card"
+                  style={{ padding: 12, textAlign: 'left' }}
+                  onClick={() => {
+                    createDocTab('word', undefined, tpl.html);
+                    setShowNewTemplateModal(false);
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#185abd' }}>
+                    {lang === 'vi' ? tpl.titleVi : tpl.titleEn}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#666' }}>{lang === 'vi' ? tpl.descVi : tpl.descEn}</div>
+                </button>
+              ))}
+            </div>
+            <div style={{ marginTop: 14, textAlign: 'right' }}>
+              <button className="cusc-btn" onClick={() => setShowNewTemplateModal(false)}>
+                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unsaved Changes Warning Modal */}
+      {(pendingCloseTabId || pendingCloseApp) && (
+        <div className="cusc-modal-backdrop">
+          <div className="cusc-modal" style={{ width: 410 }}>
+            <h3 style={{ margin: '0 0 8px' }}>{lang === 'vi' ? 'Cảnh báo chưa lưu tài liệu' : 'Unsaved Changes'}</h3>
+            <p style={{ fontSize: 13, color: '#444', margin: '0 0 16px' }}>
+              {lang === 'vi'
+                ? 'Tài liệu hiện tại có thay đổi chưa được lưu. Bạn có muốn lưu trước khi đóng không?'
+                : 'You have unsaved changes. Do you want to save before closing?'}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                className="cusc-btn primary"
+                onClick={() => {
+                  const targetId = pendingCloseTabId || currentTab?.id;
+                  if (targetId) wordRefs.current[targetId]?.execCommand('saveDocx');
+                  if (pendingCloseApp) {
+                    setPendingCloseApp(false);
+                    nativeWindowAction('close');
+                  } else if (pendingCloseTabId) {
+                    forceCloseTab(pendingCloseTabId);
+                    setPendingCloseTabId(null);
+                  }
+                }}
+              >
+                {lang === 'vi' ? 'Lưu & Đóng' : 'Save & Close'}
+              </button>
+              <button
+                className="cusc-btn"
+                onClick={() => {
+                  if (pendingCloseApp) {
+                    setPendingCloseApp(false);
+                    nativeWindowAction('close');
+                  } else if (pendingCloseTabId) {
+                    forceCloseTab(pendingCloseTabId);
+                    setPendingCloseTabId(null);
+                  }
+                }}
+              >
+                {lang === 'vi' ? 'Không lưu' : "Don't Save"}
+              </button>
+              <button
+                className="cusc-btn"
+                onClick={() => {
+                  setPendingCloseTabId(null);
+                  setPendingCloseApp(false);
+                }}
+              >
+                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CUSC OFFICE Options / Configuration Modal */}
+      {showOptionsModal && (
+        <div className="cusc-modal-backdrop" onClick={() => setShowOptionsModal(false)}>
+          <div className="cusc-modal" style={{ width: 440 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Cấu hình mặc định (CUSC OFFICE Options)' : 'CUSC OFFICE Options'}</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Ngôn ngữ giao diện:' : 'Interface Language:'}</span>
+                <select className="cusc-select" value={optionsDraft.lang} onChange={(e) => setOptionsDraft((o) => ({ ...o, lang: e.target.value as Lang }))}>
+                  <option value="en">English (EN)</option>
+                  <option value="vi">Tiếng Việt (VI)</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Phông chữ mặc định:' : 'Default Font:'}</span>
+                <select className="cusc-select" value={optionsDraft.defaultFont} onChange={(e) => setOptionsDraft((o) => ({ ...o, defaultFont: e.target.value }))}>
+                  <option value="Calibri">Calibri</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                  <option value="Times New Roman">Times New Roman</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Georgia">Georgia</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Khổ giấy mặc định:' : 'Default Paper Size:'}</span>
+                <select className="cusc-select" value={optionsDraft.defaultPaperSize} onChange={(e) => setOptionsDraft((o) => ({ ...o, defaultPaperSize: e.target.value as PaperSizeKey }))}>
+                  <option value="A4">A4</option>
+                  <option value="A3">A3</option>
+                  <option value="A5">A5</option>
+                  <option value="B4">B4</option>
+                  <option value="B5">B5</option>
+                  <option value="Letter">Letter</option>
+                  <option value="Legal">Legal</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Hướng giấy mặc định:' : 'Default Orientation:'}</span>
+                <select className="cusc-select" value={optionsDraft.defaultOrientation} onChange={(e) => setOptionsDraft((o) => ({ ...o, defaultOrientation: e.target.value as 'portrait' | 'landscape' }))}>
+                  <option value="portrait">{lang === 'vi' ? 'Khổ Dọc (Portrait)' : 'Portrait'}</option>
+                  <option value="landscape">{lang === 'vi' ? 'Khổ Ngang (Landscape)' : 'Landscape'}</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Lề mặc định:' : 'Default Margins:'}</span>
+                <select className="cusc-select" value={optionsDraft.defaultMargins} onChange={(e) => setOptionsDraft((o) => ({ ...o, defaultMargins: e.target.value as OfficeOptions['defaultMargins'] }))}>
+                  <option value="normal">Normal</option>
+                  <option value="narrow">Narrow</option>
+                  <option value="moderate">Moderate</option>
+                  <option value="wide">Wide</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={optionsDraft.defaultSpellCheck}
+                  onChange={(e) => setOptionsDraft((o) => ({ ...o, defaultSpellCheck: e.target.checked }))}
+                />
+                <span>{lang === 'vi' ? 'Bật kiểm tra chính tả mặc định' : 'Enable Spell Check by default'}</span>
+              </label>
+            </div>
+            <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between' }}>
+              <button
+                className="cusc-btn"
+                onClick={() => setOptionsDraft(DEFAULT_OPTIONS)}
+              >
+                {lang === 'vi' ? 'Khôi phục mặc định' : 'Reset Defaults'}
+              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="cusc-btn" onClick={() => setShowOptionsModal(false)}>
+                  {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                </button>
+                <button
+                  className="cusc-btn primary"
+                  onClick={() => {
+                    setOptions(optionsDraft);
+                    setLang(optionsDraft.lang);
+                    try {
+                      localStorage.setItem('cusc_office_options_v1', JSON.stringify(optionsDraft));
+                    } catch {
+                      // ignore
+                    }
+                    setShowOptionsModal(false);
+                  }}
+                >
+                  {lang === 'vi' ? 'Lưu cấu hình' : 'Save Options'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

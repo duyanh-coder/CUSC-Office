@@ -8,6 +8,17 @@ export interface DocumentTab {
   title: string;
   module: EditorModule;
   dirty?: boolean;
+  initialHtml?: string;
+}
+
+export interface OfficeOptions {
+  lang: Lang;
+  defaultFont: string;
+  defaultPaperSize: PaperSizeKey;
+  defaultOrientation: 'portrait' | 'landscape';
+  defaultMargins: 'normal' | 'narrow' | 'moderate' | 'wide';
+  defaultSpellCheck: boolean;
+  defaultPageColor: string;
 }
 
 export type WordViewMode = 'print' | 'web' | 'outline' | 'read';

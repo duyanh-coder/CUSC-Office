@@ -835,6 +835,9 @@ export const Ribbon: React.FC<RibbonProps> = ({
             <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('showWordCount'); }}>
               <span className="cusc-file-menu-left"><FluentIcon name="book" size={14} /> {lang === 'vi' ? 'Thông tin tài liệu (Properties)' : 'Properties...'}</span>
             </button>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('openOptionsModal'); }}>
+              <span className="cusc-file-menu-left"><FluentIcon name="paintbrush" size={14} /> {lang === 'vi' ? 'Cấu hình mặc định (Options...)' : 'Options...'}</span>
+            </button>
             <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('closeCurrentTab'); }}>
               <span className="cusc-file-menu-left"><FluentIcon name="eraser" size={14} /> {lang === 'vi' ? 'Đóng tài liệu (Close)' : 'Close'}</span>
             </button>
