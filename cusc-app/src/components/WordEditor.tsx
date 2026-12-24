@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+﻿import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
 import { Lang, OfficeOptions, PageNumberFormat, PageNumberPosition, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
@@ -46,7 +46,7 @@ const MARGIN_PX: Record<WordPageSettings['margins'], string> = {
   wide: '72px 120px',
 };
 
-const SYMBOLS = ['©', '®', '™', '₫', '€', '£', '±', '×', '÷', '≤', '≥', '≠', '→', '★', '✓'];
+const SYMBOLS = ['Â©', 'Â®', 'â„¢', 'â‚«', 'â‚¬', 'Â£', 'Â±', 'Ã—', 'Ã·', 'â‰¤', 'â‰¥', 'â‰ ', 'â†’', 'â˜…', 'âœ“'];
 
 export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   ({ docTitle, lang, initialHtml, defaultOptions, onStatsChange, onContextChange, onSelectionFormatChange, onDirty, onSaved }, ref) => {
@@ -244,6 +244,103 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     }
   };
 
+  const buildPrintPagesHtml = (rangeMode: 'all' | 'current' | 'custom', customRange: string): string[] => {
+    const el = editorRef.current;
+    if (!el) return [''];
+    const baseSize =
+      printSize === 'Custom'
+        ? {
+            w: Math.round((settings.customWidthMm / 25.4) * 96),
+            h: Math.round((settings.customHeightMm / 25.4) * 96),
+          }
+        : PAPER_DIMENSIONS_PX[printSize];
+    const unitH = printOrientation === 'portrait' ? baseSize.h : baseSize.w;
+
+    const total = Math.max(1, wordStats.pages);
+    const pageBuckets: string[][] = Array.from({ length: total }, () => []);
+    Array.from(el.children).forEach((child) => {
+      const ce = child as HTMLElement;
+      const pIdx = Math.min(total - 1, Math.max(0, Math.floor(ce.offsetTop / unitH)));
+      const clone = ce.cloneNode(true) as HTMLElement;
+      clone.style.marginTop = '';
+      pageBuckets[pIdx].push(clone.outerHTML);
+    });
+    if (el.children.length === 0) pageBuckets[0].push(el.innerHTML);
+
+    const allowed = new Set<number>();
+    if (rangeMode === 'all') {
+      for (let i = 1; i <= total; i++) allowed.add(i);
+    } else if (rangeMode === 'current') {
+      allowed.add(Math.min(currentPage, total));
+    } else {
+      customRange.split(',').forEach((part) => {
+        const seg = part.trim();
+        if (seg.includes('-')) {
+          const [a, b] = seg.split('-').map(Number);
+          for (let p = Math.max(1, a); p <= Math.min(total, b); p++) allowed.add(p);
+        } else {
+          const n = Number(seg);
+          if (n >= 1 && n <= total) allowed.add(n);
+        }
+      });
+      if (allowed.size === 0) allowed.add(1);
+    }
+
+    return Array.from(allowed)
+      .sort((a, b) => a - b)
+      .map((p) => {
+        const hideHf = p === 1 && settings.differentFirstPage;
+        const num = settings.showHeaderFooter && !hideHf ? formatPageNum(p, total) : '';
+        const hdr = settings.showHeaderFooter && !hideHf && (headerText || (settings.pageNumberPosition === 'top-right' && num))
+          ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#666;border-bottom:1px solid #ececec;padding-bottom:4px;margin-bottom:10px;"><span>${headerText}</span><strong>${settings.pageNumberPosition === 'top-right' ? num : ''}</strong></div>`
+          : '';
+        const ftr = settings.showHeaderFooter && !hideHf && (footerText || (settings.pageNumberPosition !== 'top-right' && num))
+          ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#666;border-top:1px solid #ececec;padding-top:4px;margin-top:14px;"><span>${footerText}</span><strong>${settings.pageNumberPosition !== 'top-right' ? num : ''}</strong></div>`
+          : '';
+        return `${hdr}${pageBuckets[p - 1].join('')}${ftr}`;
+      });
+  };
+
+  const executePrintOrPdf = (mode: 'print' | 'pdf') => {
+    const marginCss = printMargins === 'narrow' ? '8mm' : printMargins === 'wide' ? '28mm' : '18mm';
+    const sizeName = printSize === 'Custom' ? `${settings.customWidthMm}mm ${settings.customHeightMm}mm` : printSize;
+    const styleEl = document.createElement('style');
+    styleEl.textContent = `@page { size: ${sizeName} ${printOrientation}; margin: ${marginCss}; }`;
+    document.head.appendChild(styleEl);
+
+    let printRoot = document.getElementById('cusc-print-root');
+    if (!printRoot) {
+      printRoot = document.createElement('div');
+      printRoot.id = 'cusc-print-root';
+      document.body.appendChild(printRoot);
+    }
+
+    const pagesHtml = buildPrintPagesHtml(printRangeMode, printCustomRange);
+    const copiesArr = Array.from({ length: Math.max(1, printCopies) }, () => pagesHtml).flat();
+    printRoot.innerHTML = copiesArr.map((html) => `<div class="cusc-print-page">${html}</div>`).join('');
+
+    const cleanup = () => {
+      styleEl.remove();
+    };
+
+    if (mode === 'pdf' && isNativeDesktop()) {
+      void nativeExportPdf(`${docTitle.replace(/\.docx$/i, '')}.pdf`, printOrientation).then((saved) => {
+        if (saved) onStatsChange(`PDF exported: ${saved}`);
+        cleanup();
+      });
+      return;
+    }
+
+    if (isNativeDesktop()) {
+      void nativePrintSystem().finally(() => {
+        setTimeout(cleanup, 1000);
+      });
+    } else {
+      window.print();
+      setTimeout(cleanup, 500);
+    }
+  };
+
   useEffect(() => {
     const scroller = scrollWrapRef.current;
     const onScrollOrResize = () => {
@@ -262,9 +359,11 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showSymbolBar, setShowSymbolBar] = useState(false);
   const [showWordCountModal, setShowWordCountModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
-  const [printRangeMode, setPrintRangeMode] = useState<'all' | 'custom'>('all');
+  const [printRangeMode, setPrintRangeMode] = useState<'all' | 'current' | 'custom'>('all');
   const [printCustomRange, setPrintCustomRange] = useState('1-2');
-  const [printSize, setPrintSize] = useState<'A4' | 'Letter'>('A4');
+  const [printCopies, setPrintCopies] = useState(1);
+  const [printPreviewPage, setPrintPreviewPage] = useState(1);
+  const [printSize, setPrintSize] = useState<PaperSizeKey>('A4');
   const [printOrientation, setPrintOrientation] = useState<'portrait' | 'landscape'>('portrait');
   const [printMargins, setPrintMargins] = useState<'normal' | 'narrow' | 'wide'>('normal');
   const [showWatermark, setShowWatermark] = useState(false);
@@ -336,20 +435,6 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     });
     setHeadings(foundHeadings);
   };
-
-  useEffect(() => {
-    if (editorRef.current) {
-      editorRef.current.spellcheck = spellCheck;
-    }
-  }, [spellCheck]);
-
-  useEffect(() => {
-    if (initialHtml !== undefined && editorRef.current) {
-      editorRef.current.innerHTML = initialHtml;
-      refreshHeadingsAndStats();
-    }
-    if (historyRef.current.length === 0) pushHistory(true);
-  }, []);
 
   useEffect(() => {
     refreshHeadingsAndStats();
@@ -487,12 +572,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           restoreSelection();
           const html =
             value === 'checkbox'
-              ? '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 6px;"><input type="checkbox" /> <span>Lựa chọn</span></label>'
+              ? '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 6px;"><input type="checkbox" /> <span>Lá»±a chá»n</span></label>'
               : value === 'date'
               ? '<input type="date" style="border:1px solid #888;border-radius:4px;padding:2px 6px;margin:0 4px;" />'
               : value === 'signature'
-              ? '<div style="margin:18px 0;width:240px;border-top:1px solid #333;padding-top:4px;font-size:12px;">Chữ ký / Signature</div>'
-              : '<span style="display:inline-block;min-width:140px;border-bottom:1.5px solid #185abd;background:#f4f8fd;padding:2px 6px;">[Nhập nội dung]</span>';
+              ? '<div style="margin:18px 0;width:240px;border-top:1px solid #333;padding-top:4px;font-size:12px;">Chá»¯ kÃ½ / Signature</div>'
+              : '<span style="display:inline-block;min-width:140px;border-bottom:1.5px solid #185abd;background:#f4f8fd;padding:2px 6px;">[Nháº­p ná»™i dung]</span>';
           document.execCommand('insertHTML', false, html);
           pushHistory();
           onDirty?.();
@@ -503,27 +588,14 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           return;
         case 'openPrintDialog':
           refreshHeadingsAndStats();
+          setPrintSize(settings.pageSize);
           setPrintOrientation(settings.orientation);
           setPrintMargins(settings.margins === 'moderate' ? 'normal' : settings.margins);
+          setPrintPreviewPage(Math.min(currentPage, wordStats.pages));
           setShowPrintModal(true);
           return;
         case 'exportPdf': {
-          if (isNativeDesktop()) {
-            void nativeExportPdf(`${docTitle.replace(/\.docx$/i, '')}.pdf`, settings.orientation).then((saved) => {
-              if (saved) onStatsChange(`PDF exported: ${saved}`);
-            });
-            return;
-          }
-          const prevTitle = document.title;
-          document.title = docTitle.replace(/\.docx$/i, '');
-          const styleEl = document.createElement('style');
-          styleEl.textContent = `@page { size: A4 ${settings.orientation}; margin: 16mm; }`;
-          document.head.appendChild(styleEl);
-          window.print();
-          setTimeout(() => {
-            styleEl.remove();
-            document.title = prevTitle;
-          }, 500);
+          executePrintOrPdf('pdf');
           return;
         }
         case 'openFile':
@@ -638,7 +710,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           return;
         case 'insertTable': {
           const [cols, rows] = (value || '3x3').split('x').map(Number);
-          const header = `<tr>${Array.from({ length: cols }, (_, i) => `<th>Cột ${i + 1}</th>`).join('')}</tr>`;
+          const header = `<tr>${Array.from({ length: cols }, (_, i) => `<th>Cá»™t ${i + 1}</th>`).join('')}</tr>`;
           const body = Array.from(
             { length: Math.max(1, rows - 1) },
             () => `<tr>${Array.from({ length: cols }, () => '<td>&nbsp;</td>').join('')}</tr>`
@@ -654,9 +726,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             'insertHTML',
             false,
             `<div style="padding:48px 24px;border-bottom:3px solid #185abd;margin-bottom:24px;">
-              <h1 style="font-size:32px;color:#185abd;margin:0;">TIÊU ĐỀ BÁO CÁO</h1>
-              <p style="font-size:16px;color:#555;">Phụ đề tài liệu — CUSC-OFFICE 2024</p>
-              <p style="font-size:13px;color:#777;">Ngày lập: ${new Date().toLocaleDateString('vi-VN')}</p>
+              <h1 style="font-size:32px;color:#185abd;margin:0;">TIÃŠU Äá»€ BÃO CÃO</h1>
+              <p style="font-size:16px;color:#555;">Phá»¥ Ä‘á» tÃ i liá»‡u â€” CUSC-OFFICE 2024</p>
+              <p style="font-size:13px;color:#777;">NgÃ y láº­p: ${new Date().toLocaleDateString('vi-VN')}</p>
             </div>`
           );
           refreshHeadingsAndStats();
@@ -666,7 +738,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           document.execCommand('insertHTML', false, '<hr style="border:none;border-top:2px dashed #185abd;margin:24px 0;page-break-after:always;" /><p></p>');
           return;
         case 'insertLink': {
-          const url = window.prompt('Nhập đường dẫn URL:', 'https://');
+          const url = window.prompt('Nháº­p Ä‘Æ°á»ng dáº«n URL:', 'https://');
           if (url) {
             el.focus();
             document.execCommand('createLink', false, url);
@@ -678,7 +750,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           document.execCommand(
             'insertHTML',
             false,
-            '<div style="border:1.5px solid #185abd;background:#f4f8fd;padding:12px 16px;border-radius:6px;margin:10px 0;"><strong>Ghi chú:</strong> Nhập nội dung hộp văn bản...</div><p></p>'
+            '<div style="border:1.5px solid #185abd;background:#f4f8fd;padding:12px 16px;border-radius:6px;margin:10px 0;"><strong>Ghi chÃº:</strong> Nháº­p ná»™i dung há»™p vÄƒn báº£n...</div><p></p>'
           );
           return;
         case 'insertDateTime':
@@ -693,8 +765,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             'insertHTML',
             false,
             `<div style="background:#f8f9fa;border:1px solid #dcdcdc;padding:12px 16px;border-radius:6px;margin-bottom:16px;">
-              <strong>MỤC LỤC (Table of Contents)</strong>
-              <ul style="margin:6px 0 0 18px;">${items || '<li>Chưa có Heading 1/2/3</li>'}</ul>
+              <strong>Má»¤C Lá»¤C (Table of Contents)</strong>
+              <ul style="margin:6px 0 0 18px;">${items || '<li>ChÆ°a cÃ³ Heading 1/2/3</li>'}</ul>
             </div><p></p>`
           );
           return;
@@ -705,7 +777,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           return;
         case 'insertComment':
           el.focus();
-          document.execCommand('insertHTML', false, '<span style="background:#fff3cd;border-bottom:2px solid #d97706;padding:0 3px;">[Nhận xét: ...]</span>');
+          document.execCommand('insertHTML', false, '<span style="background:#fff3cd;border-bottom:2px solid #d97706;padding:0 3px;">[Nháº­n xÃ©t: ...]</span>');
           return;
         case 'readAloud':
           if ('speechSynthesis' in window) {
@@ -732,7 +804,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           document.execCommand(
             'insertHTML',
             false,
-            '<div style="border:1px solid #185abd;padding:8px 12px;margin:8px 0;border-radius:4px;">Đoạn văn có khung viền...</div>'
+            '<div style="border:1px solid #185abd;padding:8px 12px;margin:8px 0;border-radius:4px;">Äoáº¡n vÄƒn cÃ³ khung viá»n...</div>'
           );
           return;
         case 'toggleFormattingMarks':
@@ -946,19 +1018,19 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           document.execCommand(
             'insertHTML',
             false,
-            '<div style="border:1px solid #d0d0d0;background:#fafafa;padding:14px;border-radius:6px;margin:10px 0;"><strong>📊 Biểu đồ (Chart)</strong><div style="display:flex;gap:8px;align-items:flex-end;height:60px;margin-top:8px;"><div style="width:28px;height:35%;background:#185abd"></div><div style="width:28px;height:70%;background:#107c41"></div><div style="width:28px;height:55%;background:#c43e1c"></div><div style="width:28px;height:90%;background:#0f6cbd"></div></div></div><p></p>'
+            '<div style="border:1px solid #d0d0d0;background:#fafafa;padding:14px;border-radius:6px;margin:10px 0;"><strong>ðŸ“Š Biá»ƒu Ä‘á»“ (Chart)</strong><div style="display:flex;gap:8px;align-items:flex-end;height:60px;margin-top:8px;"><div style="width:28px;height:35%;background:#185abd"></div><div style="width:28px;height:70%;background:#107c41"></div><div style="width:28px;height:55%;background:#c43e1c"></div><div style="width:28px;height:90%;background:#0f6cbd"></div></div></div><p></p>'
           );
           return;
         case 'insertBookmark':
           el.focus();
-          document.execCommand('insertHTML', false, '<span style="color:#185abd;font-weight:600;">🔖[Bookmark]</span>');
+          document.execCommand('insertHTML', false, '<span style="color:#185abd;font-weight:600;">ðŸ”–[Bookmark]</span>');
           return;
         case 'insertEquation':
           el.focus();
           document.execCommand(
             'insertHTML',
             false,
-            '<span style="font-family:Cambria Math, Georgia, serif;font-style:italic;background:#f7f7f7;padding:2px 6px;border-radius:4px;">x² + y² = r²</span>'
+            '<span style="font-family:Cambria Math, Georgia, serif;font-style:italic;background:#f7f7f7;padding:2px 6px;border-radius:4px;">xÂ² + yÂ² = rÂ²</span>'
           );
           return;
         case 'toggleWatermark':
@@ -973,7 +1045,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           return;
         case 'insertCaption':
           el.focus();
-          document.execCommand('insertHTML', false, '<p style="font-size:12px;font-style:italic;color:#555;">Hình 1: Minh họa tài liệu CUSC-OFFICE</p>');
+          document.execCommand('insertHTML', false, '<p style="font-size:12px;font-style:italic;color:#555;">HÃ¬nh 1: Minh há»a tÃ i liá»‡u CUSC-OFFICE</p>');
           return;
         case 'toggleSpellCheck':
           setSpellCheck((v) => !v);
@@ -1107,8 +1179,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           <div className="cusc-word-ruler">
             <span>
               {settings.orientation === 'portrait'
-                ? '| 1 · 2 · 3 · 4 · 5 · 6 · 7 · 8 · 9 · 10 · 11 · 12 · 13 · 14 · 15 · 16 · 17 · 18 cm |'
-                : '| 1 · 2 · 3 · 4 · 5 · 6 · 7 · 8 · 9 · 10 · 11 · 12 · 13 · 14 · 15 · 16 · 17 · 18 · 19 · 20 · 21 · 22 · 23 · 24 · 25 · 26 cm |'}
+                ? '| 1 Â· 2 Â· 3 Â· 4 Â· 5 Â· 6 Â· 7 Â· 8 Â· 9 Â· 10 Â· 11 Â· 12 Â· 13 Â· 14 Â· 15 Â· 16 Â· 17 Â· 18 cm |'
+                : '| 1 Â· 2 Â· 3 Â· 4 Â· 5 Â· 6 Â· 7 Â· 8 Â· 9 Â· 10 Â· 11 Â· 12 Â· 13 Â· 14 Â· 15 Â· 16 Â· 17 Â· 18 Â· 19 Â· 20 Â· 21 Â· 22 Â· 23 Â· 24 Â· 25 Â· 26 cm |'}
             </span>
           </div>
         )}
@@ -1164,7 +1236,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                         cursor: 'pointer',
                         zIndex: 4,
                       }}
-                      title={lang === 'vi' ? 'Nhấp để chỉnh Header / Số trang' : 'Click to edit Header / Page Number'}
+                      title={lang === 'vi' ? 'Nháº¥p Ä‘á»ƒ chá»‰nh Header / Sá»‘ trang' : 'Click to edit Header / Page Number'}
                       onClick={() => setShowHeaderFooterModal(true)}
                     >
                       {settings.showHeaderFooter && !hideOnFirst && <span>{headerText}</span>}
@@ -1198,7 +1270,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                         zIndex: 4,
                         gap: 12,
                       }}
-                      title={lang === 'vi' ? 'Nhấp để chỉnh Footer / Số trang' : 'Click to edit Footer / Page Number'}
+                      title={lang === 'vi' ? 'Nháº¥p Ä‘á»ƒ chá»‰nh Footer / Sá»‘ trang' : 'Click to edit Footer / Page Number'}
                       onClick={() => setShowHeaderFooterModal(true)}
                     >
                       {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'bottom-right' && (
@@ -1312,17 +1384,17 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 borderLeft: trackChanges ? '3px solid #c43e1c' : undefined,
               }}
             >
-              <h1>CUSC-OFFICE — CUSC-Word 2024</h1>
+              <h1>CUSC-OFFICE â€” CUSC-Word 2024</h1>
               <p>
-                Chào mừng bạn đến với <strong>CUSC-Word</strong> (Giai đoạn 1 của hệ sinh thái{' '}
-                <strong>CUSC Office</strong>). Giao diện Ribbon, icon và quy trình thao tác được thiết kế theo chuẩn{' '}
+                ChÃ o má»«ng báº¡n Ä‘áº¿n vá»›i <strong>CUSC-Word</strong> (Giai Ä‘oáº¡n 1 cá»§a há»‡ sinh thÃ¡i{' '}
+                <strong>CUSC Office</strong>). Giao diá»‡n Ribbon, icon vÃ  quy trÃ¬nh thao tÃ¡c Ä‘Æ°á»£c thiáº¿t káº¿ theo chuáº©n{' '}
                 <strong>Microsoft Word 2024</strong>.
               </p>
-              <h2>1. Tính năng nổi bật</h2>
+              <h2>1. TÃ­nh nÄƒng ná»•i báº­t</h2>
               <p>
-                Hỗ trợ đầy đủ định dạng Font, Paragraph, Quick Styles, Find &amp; Replace, chèn bảng biểu, hình ảnh,
-                Header/Footer, Mục lục tự động (Table of Contents), thước đo (Ruler), Navigation Pane, đọc văn bản
-                (Read Aloud), mở/lưu trực tiếp <code>.docx</code> và xuất PDF.
+                Há»— trá»£ Ä‘áº§y Ä‘á»§ Ä‘á»‹nh dáº¡ng Font, Paragraph, Quick Styles, Find &amp; Replace, chÃ¨n báº£ng biá»ƒu, hÃ¬nh áº£nh,
+                Header/Footer, Má»¥c lá»¥c tá»± Ä‘á»™ng (Table of Contents), thÆ°á»›c Ä‘o (Ruler), Navigation Pane, Ä‘á»c vÄƒn báº£n
+                (Read Aloud), má»Ÿ/lÆ°u trá»±c tiáº¿p <code>.docx</code> vÃ  xuáº¥t PDF.
               </p>
             </div>
             <div
@@ -1334,40 +1406,40 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         {/* Clean Office 2024 Footer Bar */}
         <div className="cusc-page-badge-bar">
           <div className="cusc-footer-group">
-            <button className="cusc-footer-pill" title="Previous Page" onClick={() => jumpToPage(currentPage - 1)}>◀</button>
+            <button className="cusc-footer-pill" title="Previous Page" onClick={() => jumpToPage(currentPage - 1)}>â—€</button>
             <span>
               <strong>{lang === 'vi' ? 'Trang' : 'Page'} {Math.min(currentPage, wordStats.pages)} / {wordStats.pages}</strong>
             </span>
-            <button className="cusc-footer-pill" title="Next Page" onClick={() => jumpToPage(currentPage + 1)}>▶</button>
+            <button className="cusc-footer-pill" title="Next Page" onClick={() => jumpToPage(currentPage + 1)}>â–¶</button>
             <button
               className="cusc-footer-pill"
               onClick={() => {
                 editorRef.current?.focus();
-                document.execCommand('insertHTML', false, '<hr style="border:none;border-top:2px dashed #185abd;margin:24px 0;page-break-after:always;" /><p>Trang mới...</p>');
+                document.execCommand('insertHTML', false, '<hr style="border:none;border-top:2px dashed #185abd;margin:24px 0;page-break-after:always;" /><p>Trang má»›i...</p>');
                 refreshHeadingsAndStats();
               }}
             >
-              + {lang === 'vi' ? 'Thêm trang' : 'New Page'}
+              + {lang === 'vi' ? 'ThÃªm trang' : 'New Page'}
             </button>
             <span className="cusc-footer-sep" />
             <button className="cusc-footer-pill" onClick={() => setShowWordCountModal(true)}>
-              {wordStats.words} {lang === 'vi' ? 'từ' : 'words'}
+              {wordStats.words} {lang === 'vi' ? 'tá»«' : 'words'}
             </button>
             <span className="cusc-footer-sep" />
-            <span>{settings.pageSize} · {settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khổ Dọc' : 'Portrait') : (lang === 'vi' ? 'Khổ Ngang' : 'Landscape')}</span>
+            <span>{settings.pageSize} Â· {settings.orientation === 'portrait' ? (lang === 'vi' ? 'Khá»• Dá»c' : 'Portrait') : (lang === 'vi' ? 'Khá»• Ngang' : 'Landscape')}</span>
             <span className="cusc-footer-sep" />
             <button
               className={`cusc-footer-pill ${spellCheck ? 'active' : ''}`}
-              title={lang === 'vi' ? 'Bật/Tắt kiểm tra chính tả (gạch đỏ)' : 'Toggle Spell Check'}
+              title={lang === 'vi' ? 'Báº­t/Táº¯t kiá»ƒm tra chÃ­nh táº£ (gáº¡ch Ä‘á»)' : 'Toggle Spell Check'}
               onClick={() => setSpellCheck((v) => !v)}
             >
-              {lang === 'vi' ? (spellCheck ? 'Chính tả: BẬT' : 'Chính tả: TẮT') : (spellCheck ? 'Spell: ON' : 'Spell: OFF')}
+              {lang === 'vi' ? (spellCheck ? 'ChÃ­nh táº£: Báº¬T' : 'ChÃ­nh táº£: Táº®T') : (spellCheck ? 'Spell: ON' : 'Spell: OFF')}
             </button>
           </div>
 
           <div className="cusc-footer-group">
             <button className={`cusc-footer-pill ${settings.viewMode === 'print' ? 'active' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'print' }))}>
-              {lang === 'vi' ? 'Ngắt trang' : 'Print'}
+              {lang === 'vi' ? 'Ngáº¯t trang' : 'Print'}
             </button>
             <button className={`cusc-footer-pill ${settings.viewMode === 'web' ? 'active' : ''}`} onClick={() => setSettings((s) => ({ ...s, viewMode: 'web' }))}>
               Web
@@ -1379,7 +1451,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               Reading
             </button>
             <span className="cusc-footer-sep" />
-            <button className="cusc-footer-pill" title="Zoom Out" onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 10) }))}>−</button>
+            <button className="cusc-footer-pill" title="Zoom Out" onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 10) }))}>âˆ’</button>
             <span style={{ minWidth: 38, textAlign: 'center', fontWeight: 600 }}>{settings.zoom}%</span>
             <button className="cusc-footer-pill" title="Zoom In" onClick={() => setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 10) }))}>+</button>
           </div>
@@ -1477,8 +1549,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           <button className={`cusc-btn compact ${showCropBar ? 'active-fmt' : ''}`} onClick={() => {
             if (showCropBar) applyRealCrop(cropInset);
             setShowCropBar((v) => !v);
-          }}>{showCropBar ? '✓ Apply Crop' : '✂ Crop'}</button>
-          <button className={`cusc-btn compact ${showMixer ? 'active-fmt' : ''}`} onClick={() => setShowMixer((v) => !v)}>🎛 Adjustments</button>
+          }}>{showCropBar ? 'âœ“ Apply Crop' : 'âœ‚ Crop'}</button>
+          <button className={`cusc-btn compact ${showMixer ? 'active-fmt' : ''}`} onClick={() => setShowMixer((v) => !v)}>ðŸŽ› Adjustments</button>
           <button className="cusc-btn compact" onClick={() => {
             if (activeImgRef.current) {
               const next = (Number(activeImgRef.current.dataset.rot || '0') + 90) % 360;
@@ -1487,7 +1559,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               syncImgOverlay();
               pushHistory();
             }
-          }}>↻ 90°</button>
+          }}>â†» 90Â°</button>
           <button className="cusc-btn compact" style={{ color: '#c43e1c' }} onClick={() => {
             activeImgRef.current?.remove();
             activeImgRef.current = null;
@@ -1497,7 +1569,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             setShowMixer(false);
             pushHistory();
             onContextChange?.('none');
-          }}>🗑</button>
+          }}>ðŸ—‘</button>
         </div>
       )}
 
@@ -1508,7 +1580,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <strong style={{ fontSize: 12.5 }}>Image Adjustments</strong>
-            <button className="cusc-doctab-close" onClick={() => setShowMixer(false)}>×</button>
+            <button className="cusc-doctab-close" onClick={() => setShowMixer(false)}>Ã—</button>
           </div>
           {(['brightness', 'contrast', 'saturate'] as const).map((key) => (
             <div key={key} className="cusc-mixer-row">
@@ -1530,7 +1602,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                     pushHistory();
                   }}
                 >
-                  −
+                  âˆ’
                 </button>
                 <input
                   className="cusc-office-slider"
@@ -1585,7 +1657,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
       {showHeaderFooterModal && (
         <div className="cusc-modal-backdrop" onClick={() => setShowHeaderFooterModal(false)}>
           <div className="cusc-modal" style={{ width: 410 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Đầu trang, Chân trang & Số trang' : 'Header, Footer & Page Numbers'}</h3>
+            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Äáº§u trang, ChÃ¢n trang & Sá»‘ trang' : 'Header, Footer & Page Numbers'}</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span>Header:</span>
@@ -1596,29 +1668,29 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 <input value={footerText} onChange={(e) => setFooterText(e.target.value)} style={{ flex: 1, padding: '4px 8px' }} />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Định dạng số trang:' : 'Page Number Format:'}</span>
+                <span>{lang === 'vi' ? 'Äá»‹nh dáº¡ng sá»‘ trang:' : 'Page Number Format:'}</span>
                 <select
                   className="cusc-select"
                   value={settings.pageNumberFormat}
                   onChange={(e) => setSettings((s) => ({ ...s, pageNumberFormat: e.target.value as PageNumberFormat }))}
                 >
-                  <option value="none">{lang === 'vi' ? 'Không đánh số (Ẩn)' : 'None (Remove)'}</option>
+                  <option value="none">{lang === 'vi' ? 'KhÃ´ng Ä‘Ã¡nh sá»‘ (áº¨n)' : 'None (Remove)'}</option>
                   <option value="number">1, 2, 3...</option>
                   <option value="page_x">{lang === 'vi' ? 'Trang 1, Trang 2...' : 'Page 1, Page 2...'}</option>
                   <option value="page_x_of_y">{lang === 'vi' ? 'Trang 1 / N' : 'Page 1 of N'}</option>
                 </select>
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Vị trí số trang:' : 'Position:'}</span>
+                <span>{lang === 'vi' ? 'Vá»‹ trÃ­ sá»‘ trang:' : 'Position:'}</span>
                 <select
                   className="cusc-select"
                   value={settings.pageNumberPosition}
                   onChange={(e) => setSettings((s) => ({ ...s, pageNumberPosition: e.target.value as PageNumberPosition }))}
                 >
-                  <option value="bottom-right">{lang === 'vi' ? 'Cuối trang - Phải' : 'Bottom - Right'}</option>
-                  <option value="bottom-center">{lang === 'vi' ? 'Cuối trang - Giữa' : 'Bottom - Center'}</option>
-                  <option value="bottom-left">{lang === 'vi' ? 'Cuối trang - Trái' : 'Bottom - Left'}</option>
-                  <option value="top-right">{lang === 'vi' ? 'Đầu trang - Phải' : 'Top of Page - Right'}</option>
+                  <option value="bottom-right">{lang === 'vi' ? 'Cuá»‘i trang - Pháº£i' : 'Bottom - Right'}</option>
+                  <option value="bottom-center">{lang === 'vi' ? 'Cuá»‘i trang - Giá»¯a' : 'Bottom - Center'}</option>
+                  <option value="bottom-left">{lang === 'vi' ? 'Cuá»‘i trang - TrÃ¡i' : 'Bottom - Left'}</option>
+                  <option value="top-right">{lang === 'vi' ? 'Äáº§u trang - Pháº£i' : 'Top of Page - Right'}</option>
                 </select>
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1627,7 +1699,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   checked={settings.differentFirstPage}
                   onChange={(e) => setSettings((s) => ({ ...s, differentFirstPage: e.target.checked }))}
                 />
-                <span>{lang === 'vi' ? 'Trang đầu khác biệt (ẩn ở trang 1)' : 'Different First Page'}</span>
+                <span>{lang === 'vi' ? 'Trang Ä‘áº§u khÃ¡c biá»‡t (áº©n á»Ÿ trang 1)' : 'Different First Page'}</span>
               </label>
             </div>
             <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -1642,10 +1714,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
       {showCustomPaperModal && (
         <div className="cusc-modal-backdrop" onClick={() => setShowCustomPaperModal(false)}>
           <div className="cusc-modal" style={{ width: 320 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Kích thước giấy tùy chỉnh (mm)' : 'Custom Paper Size (mm)'}</h3>
+            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'KÃ­ch thÆ°á»›c giáº¥y tÃ¹y chá»‰nh (mm)' : 'Custom Paper Size (mm)'}</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Chiều rộng (mm):' : 'Width (mm):'}</span>
+                <span>{lang === 'vi' ? 'Chiá»u rá»™ng (mm):' : 'Width (mm):'}</span>
                 <input
                   type="number"
                   min={80}
@@ -1656,7 +1728,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Chiều cao (mm):' : 'Height (mm):'}</span>
+                <span>{lang === 'vi' ? 'Chiá»u cao (mm):' : 'Height (mm):'}</span>
                 <input
                   type="number"
                   min={80}
@@ -1679,7 +1751,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
       {showHelpModal && (
         <div className="cusc-modal-backdrop" onClick={() => setShowHelpModal(false)}>
           <div className="cusc-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 10px' }}>CUSC OFFICE — Help &amp; Shortcuts</h3>
+            <h3 style={{ margin: '0 0 10px' }}>CUSC OFFICE â€” Help &amp; Shortcuts</h3>
             <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
               <div><strong>Ctrl+Z / Ctrl+Y</strong>: Undo / Redo</div>
               <div><strong>Ctrl+B / Ctrl+I / Ctrl+U</strong>: Bold / Italic / Underline</div>
@@ -1718,113 +1790,132 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         </div>
       )}
 
-      {showPrintModal && (
-        <div className="cusc-modal-backdrop" onClick={() => setShowPrintModal(false)}>
-          <div className="cusc-modal" style={{ width: 410 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 14px' }}>{lang === 'vi' ? 'Tùy chọn In (Print Settings)' : 'Print Settings'}</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Phạm vi trang:' : 'Pages:'}</span>
-                <select className="cusc-select" value={printRangeMode} onChange={(e) => setPrintRangeMode(e.target.value as 'all' | 'custom')}>
-                  <option value="all">{lang === 'vi' ? `Tất cả (${wordStats.pages} trang)` : `All Pages (${wordStats.pages})`}</option>
-                  <option value="custom">{lang === 'vi' ? 'Tùy chỉnh khoảng trang' : 'Custom Range'}</option>
-                </select>
-              </label>
+      {showPrintModal && (() => {
+        const previewPages = buildPrintPagesHtml(printRangeMode, printCustomRange);
+        const safeIdx = Math.min(previewPages.length - 1, Math.max(0, printPreviewPage - 1));
+        return (
+          <div className="cusc-modal-backdrop" onClick={() => setShowPrintModal(false)}>
+            <div className="cusc-modal" style={{ width: 780, maxWidth: '94vw', display: 'grid', gridTemplateColumns: '290px 1fr', gap: 18 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+                <h3 style={{ margin: '0 0 4px' }}>{lang === 'vi' ? 'In áº¥n & Xem trÆ°á»›c (Print)' : 'Print & Preview'}</h3>
 
-              {printRangeMode === 'custom' && (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    className="cusc-btn primary"
+                    style={{ flex: 1, justifyContent: 'center', padding: '8px 10px' }}
+                    onClick={() => {
+                      setShowPrintModal(false);
+                      setTimeout(() => executePrintOrPdf('print'), 120);
+                    }}
+                  >
+                    ðŸ–¨ {lang === 'vi' ? 'In ngay (Print)' : 'Print Now'}
+                  </button>
+                  <button
+                    className="cusc-btn"
+                    style={{ borderColor: '#d0d0d0' }}
+                    onClick={() => {
+                      setShowPrintModal(false);
+                      setTimeout(() => executePrintOrPdf('pdf'), 120);
+                    }}
+                  >
+                    ðŸ“„ PDF
+                  </button>
+                </div>
+
                 <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>{lang === 'vi' ? 'Trang (VD: 1-2, 3):' : 'Page Range (e.g. 1-2):'}</span>
+                  <span>{lang === 'vi' ? 'Sá»‘ báº£n in (Copies):' : 'Copies:'}</span>
                   <input
-                    style={{ border: '1px solid #cfcfcf', borderRadius: 4, padding: '4px 8px', width: 140 }}
-                    value={printCustomRange}
-                    onChange={(e) => setPrintCustomRange(e.target.value)}
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={printCopies}
+                    onChange={(e) => setPrintCopies(Math.max(1, Number(e.target.value) || 1))}
+                    style={{ width: 70, padding: '4px 6px', border: '1px solid #cfcfcf', borderRadius: 4 }}
                   />
                 </label>
-              )}
 
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Khổ giấy:' : 'Paper Size:'}</span>
-                <select className="cusc-select" value={printSize} onChange={(e) => setPrintSize(e.target.value as 'A4' | 'Letter')}>
-                  <option value="A4">A4 (210 × 297 mm)</option>
-                  <option value="Letter">Letter (8.5 × 11 in)</option>
-                </select>
-              </label>
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{lang === 'vi' ? 'Pháº¡m vi trang:' : 'Pages:'}</span>
+                  <select className="cusc-select" value={printRangeMode} onChange={(e) => { setPrintRangeMode(e.target.value as 'all' | 'current' | 'custom'); setPrintPreviewPage(1); }}>
+                    <option value="all">{lang === 'vi' ? `Táº¥t cáº£ (${wordStats.pages} trang)` : `All Pages (${wordStats.pages})`}</option>
+                    <option value="current">{lang === 'vi' ? `Trang hiá»‡n táº¡i (${currentPage})` : `Current Page (${currentPage})`}</option>
+                    <option value="custom">{lang === 'vi' ? 'TÃ¹y chá»‰nh (VD: 1-2)' : 'Custom Range'}</option>
+                  </select>
+                </label>
 
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Hướng giấy:' : 'Orientation:'}</span>
-                <select className="cusc-select" value={printOrientation} onChange={(e) => setPrintOrientation(e.target.value as 'portrait' | 'landscape')}>
-                  <option value="portrait">{lang === 'vi' ? 'Dọc (Portrait)' : 'Portrait'}</option>
-                  <option value="landscape">{lang === 'vi' ? 'Ngang (Landscape)' : 'Landscape'}</option>
-                </select>
-              </label>
+                {printRangeMode === 'custom' && (
+                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>{lang === 'vi' ? 'Nháº­p trang (1-2, 3):' : 'Range (e.g. 1-2):'}</span>
+                    <input
+                      style={{ border: '1px solid #cfcfcf', borderRadius: 4, padding: '4px 8px', width: 130 }}
+                      value={printCustomRange}
+                      onChange={(e) => { setPrintCustomRange(e.target.value); setPrintPreviewPage(1); }}
+                    />
+                  </label>
+                )}
 
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{lang === 'vi' ? 'Lề giấy:' : 'Margins:'}</span>
-                <select className="cusc-select" value={printMargins} onChange={(e) => setPrintMargins(e.target.value as 'normal' | 'narrow' | 'wide')}>
-                  <option value="normal">Normal (18mm)</option>
-                  <option value="narrow">Narrow (8mm)</option>
-                  <option value="wide">Wide (28mm)</option>
-                </select>
-              </label>
-            </div>
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{lang === 'vi' ? 'Khá»• giáº¥y:' : 'Paper Size:'}</span>
+                  <select className="cusc-select" value={printSize} onChange={(e) => setPrintSize(e.target.value as PaperSizeKey)}>
+                    <option value="A4">A4</option>
+                    <option value="A3">A3</option>
+                    <option value="A5">A5</option>
+                    <option value="B4">B4</option>
+                    <option value="B5">B5</option>
+                    <option value="Letter">Letter</option>
+                    <option value="Legal">Legal</option>
+                  </select>
+                </label>
 
-            <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button className="cusc-btn" onClick={() => setShowPrintModal(false)}>
-                {t('word.close')}
-              </button>
-              <button
-                className="cusc-btn primary"
-                onClick={() => {
-                  const marginCss = printMargins === 'narrow' ? '8mm' : printMargins === 'wide' ? '28mm' : '18mm';
-                  const styleEl = document.createElement('style');
-                  styleEl.textContent = `@page { size: ${printSize} ${printOrientation}; margin: ${marginCss}; }`;
-                  document.head.appendChild(styleEl);
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{lang === 'vi' ? 'HÆ°á»›ng giáº¥y:' : 'Orientation:'}</span>
+                  <select className="cusc-select" value={printOrientation} onChange={(e) => setPrintOrientation(e.target.value as 'portrait' | 'landscape')}>
+                    <option value="portrait">{lang === 'vi' ? 'Dá»c (Portrait)' : 'Portrait'}</option>
+                    <option value="landscape">{lang === 'vi' ? 'Ngang (Landscape)' : 'Landscape'}</option>
+                  </select>
+                </label>
 
-                  // If custom page range is specified, temporarily hide out-of-range block elements by estimated page height
-                  const hiddenEls: { el: HTMLElement; prevDisplay: string }[] = [];
-                  if (printRangeMode === 'custom' && editorRef.current) {
-                    const allowed = new Set<number>();
-                    printCustomRange.split(',').forEach((part) => {
-                      const seg = part.trim();
-                      if (seg.includes('-')) {
-                        const [a, b] = seg.split('-').map(Number);
-                        for (let p = Math.max(1, a); p <= Math.min(wordStats.pages, b); p++) allowed.add(p);
-                      } else {
-                        const n = Number(seg);
-                        if (n >= 1) allowed.add(n);
-                      }
-                    });
-                    Array.from(editorRef.current.children).forEach((child) => {
-                      const ce = child as HTMLElement;
-                      const pageNum = Math.floor(ce.offsetTop / 1050) + 1;
-                      if (!allowed.has(pageNum)) {
-                        hiddenEls.push({ el: ce, prevDisplay: ce.style.display });
-                        ce.style.display = 'none';
-                      }
-                    });
-                  }
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{lang === 'vi' ? 'Lá» giáº¥y:' : 'Margins:'}</span>
+                  <select className="cusc-select" value={printMargins} onChange={(e) => setPrintMargins(e.target.value as 'normal' | 'narrow' | 'wide')}>
+                    <option value="normal">Normal (18mm)</option>
+                    <option value="narrow">Narrow (8mm)</option>
+                    <option value="wide">Wide (28mm)</option>
+                  </select>
+                </label>
 
-                  setShowPrintModal(false);
-                  setTimeout(() => {
-                    if (isNativeDesktop()) {
-                      void nativePrintSystem().finally(() => {
-                        hiddenEls.forEach(({ el, prevDisplay }) => (el.style.display = prevDisplay));
-                        styleEl.remove();
-                      });
-                    } else {
-                      window.print();
-                      hiddenEls.forEach(({ el, prevDisplay }) => (el.style.display = prevDisplay));
-                      styleEl.remove();
-                    }
-                  }, 120);
-                }}
-              >
-                {lang === 'vi' ? 'In ngay' : 'Print Now'}
-              </button>
+                <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end' }}>
+                  <button className="cusc-btn" onClick={() => setShowPrintModal(false)}>
+                    {t('word.close')}
+                  </button>
+                </div>
+              </div>
+
+              {/* Live Multi-Page Print Preview */}
+              <div style={{ background: '#e5e5e5', borderRadius: 8, padding: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: printOrientation === 'portrait' ? 280 : 360,
+                    height: printOrientation === 'portrait' ? 380 : 260,
+                    background: '#ffffff',
+                    boxShadow: '0 2px 10px rgba(0,0,0,0.16)',
+                    padding: printMargins === 'narrow' ? 12 : printMargins === 'wide' ? 28 : 20,
+                    overflow: 'hidden',
+                    fontSize: 8.5,
+                    lineHeight: 1.45,
+                  }}
+                  dangerouslySetInnerHTML={{ __html: previewPages[safeIdx] || '' }}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                  <button className="cusc-btn compact" onClick={() => setPrintPreviewPage((p) => Math.max(1, p - 1))}>â—€</button>
+                  <span><strong>{lang === 'vi' ? 'Trang' : 'Page'} {safeIdx + 1} / {previewPages.length}</strong></span>
+                  <button className="cusc-btn compact" onClick={() => setPrintPreviewPage((p) => Math.min(previewPages.length, p + 1))}>â–¶</button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 });

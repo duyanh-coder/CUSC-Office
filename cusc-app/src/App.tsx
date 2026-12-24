@@ -166,6 +166,16 @@ export const App: React.FC = () => {
     return id;
   };
 
+  const openOrFocusModule = (mod: EditorModule) => {
+    const existing = tabs.filter((t) => t.module === mod);
+    if (existing.length > 0) {
+      setActiveId(existing[existing.length - 1].id);
+      setActiveRibbonTab('home');
+      return;
+    }
+    createDocTab(mod);
+  };
+
   const forceCloseTab = (id: string) => {
     setTabs((prev) => {
       const next = prev.filter((t) => t.id !== id);
@@ -440,7 +450,7 @@ export const App: React.FC = () => {
             lang={lang}
             health={health}
             recentFiles={recentFiles}
-            onCreateDoc={(mod) => createDocTab(mod)}
+            onCreateDoc={openOrFocusModule}
             onOpenLocalFile={handleOpenLocalFile}
             onPrintPdf={() => window.print()}
           />

@@ -1506,31 +1506,50 @@ html, body, #root {
   color: #0f6cbd;
 }
 
+#cusc-print-root {
+  display: none;
+}
+
 @media print {
-  html, body, #root, .cusc-shell, .cusc-workspace, .cusc-word-shell, .cusc-word-main, .cusc-word-scroll {
+  html, body {
     height: auto !important;
-    max-height: none !important;
     width: auto !important;
     overflow: visible !important;
-    display: block !important;
-    position: static !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
   }
-  .cusc-titlebar, .cusc-doctabs, .cusc-ribbon, .cusc-statusbar, .cusc-word-nav, .cusc-word-subbar, .cusc-word-ruler, .cusc-ppt-thumbs, .cusc-ppt-notes, .cusc-formula-bar, .cusc-sheet-tabs, .cusc-modal-backdrop {
+  #root {
     display: none !important;
   }
-  .cusc-word-page-wrap {
-    box-shadow: none !important;
-    transform: none !important;
-    width: 100% !important;
-    margin: 0 !important;
-    border: none !important;
+  #cusc-print-root {
+    display: block !important;
+    background: #ffffff !important;
+    color: #1f1f1f !important;
+    font-family: 'Calibri', 'Segoe UI', sans-serif;
+    font-size: 14.5px;
+    line-height: 1.55;
   }
-  .cusc-word-page {
-    min-height: auto !important;
-    height: auto !important;
-    overflow: visible !important;
+  #cusc-print-root .cusc-print-page {
+    break-after: page;
+    page-break-after: always;
+    box-sizing: border-box;
+  }
+  #cusc-print-root .cusc-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  #cusc-print-root table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 10px 0;
+  }
+  #cusc-print-root td, #cusc-print-root th {
+    border: 1px solid #8a8a8a;
+    padding: 6px 8px;
+  }
+  #cusc-print-root img {
+    max-width: 100%;
+    height: auto;
   }
 }
