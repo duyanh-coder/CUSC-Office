@@ -260,9 +260,10 @@ export const App: React.FC = () => {
           </button>
           <button
             className={`cusc-switch-pill ${activeId === 'home' ? 'active' : ''}`}
+            title={t('app.hub')}
             onClick={() => setActiveId('home')}
           >
-            {t('app.hub')}
+            CUSC Home
           </button>
           <button className="cusc-switch-pill" onClick={() => createDocTab('word')}>
             <WordBadgeIcon size={15} /> + Word
