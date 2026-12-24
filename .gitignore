@@ -2,6 +2,7 @@ node_modules/
 cusc-app/node_modules/
 cusc-app/dist/
 cusc-desktop/target/
+cusc-desktop/portable/wv2pkg/
 *.log
 .DS_Store
 Thumbs.db

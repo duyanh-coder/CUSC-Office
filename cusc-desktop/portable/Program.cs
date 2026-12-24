@@ -1,22 +1,27 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 
-namespace CuscOfficeLauncher
+namespace CuscOfficeDesktop
 {
     internal static class Program
     {
-        private static string AppDataDir = Path.Combine(
+        private static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CUSC-OFFICE"
         );
-        private static string WebRoot = Path.Combine(AppDataDir, "www");
-        private static string DocsDir = Path.Combine(
+        private static readonly string BinDir = Path.Combine(AppDataDir, "bin");
+        private static readonly string WebRoot = Path.Combine(AppDataDir, "www");
+        private static readonly string DocsDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "CUSC-Office"
         );
@@ -25,43 +30,30 @@ namespace CuscOfficeLauncher
         private static void Main()
         {
             Directory.CreateDirectory(AppDataDir);
+            Directory.CreateDirectory(BinDir);
             Directory.CreateDirectory(DocsDir);
 
-            ExtractEmbeddedWebApp();
+            ExtractEmbeddedLibraries();
+            AppDomain.CurrentDomain.AssemblyResolve += ResolveEmbeddedAssembly;
 
-            int port = FindFreePort(41780);
-            var listener = new HttpListener();
-            listener.Prefixes.Add("http://127.0.0.1:" + port + "/");
-            listener.Start();
-
-            var serverThread = new Thread(() => ServeLoop(listener)) { IsBackground = true };
-            serverThread.Start();
-
-            string url = "http://127.0.0.1:" + port + "/";
-            Process appProc = LaunchWindow(url);
-            if (appProc != null)
-            {
-                appProc.WaitForExit();
-            }
-            else
-            {
-                Thread.Sleep(Timeout.Infinite);
-            }
-
-            try { listener.Stop(); } catch { }
+            RunApp();
         }
 
-        private static void ExtractEmbeddedWebApp()
+        private static Assembly ResolveEmbeddedAssembly(object sender, ResolveEventArgs args)
         {
+            string shortName = new AssemblyName(args.Name).Name + ".dll";
+            string candidate = Path.Combine(BinDir, shortName);
+            return File.Exists(candidate) ? Assembly.LoadFrom(candidate) : null;
+        }
+
+        private static void ExtractEmbeddedLibraries()
+        {
+            ExtractResourceToFile("WV2_CORE_DLL", Path.Combine(BinDir, "Microsoft.Web.WebView2.Core.dll"));
+            ExtractResourceToFile("WV2_WINFORMS_DLL", Path.Combine(BinDir, "Microsoft.Web.WebView2.WinForms.dll"));
+            ExtractResourceToFile("WV2_LOADER_DLL", Path.Combine(BinDir, "WebView2Loader.dll"));
+
             string zipTemp = Path.Combine(AppDataDir, "dist.zip");
-            using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream("CUSC_DIST_ZIP"))
-            {
-                if (res == null) throw new Exception("Embedded CUSC_DIST_ZIP resource not found.");
-                using (var fs = new FileStream(zipTemp, FileMode.Create, FileAccess.Write))
-                {
-                    res.CopyTo(fs);
-                }
-            }
+            ExtractResourceToFile("CUSC_DIST_ZIP", zipTemp);
 
             if (Directory.Exists(WebRoot))
             {
@@ -71,9 +63,68 @@ namespace CuscOfficeLauncher
             ZipFile.ExtractToDirectory(zipTemp, WebRoot);
         }
 
+        private static void ExtractResourceToFile(string resourceName, string targetPath)
+        {
+            using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+            {
+                if (res == null) return;
+                using (var fs = new FileStream(targetPath, FileMode.Create, FileAccess.Write))
+                {
+                    res.CopyTo(fs);
+                }
+            }
+        }
+
+        private static void RunApp()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            int port = FindFreePort(41780);
+            var listener = new HttpListener();
+            listener.Prefixes.Add("http://127.0.0.1:" + port + "/");
+            listener.Start();
+
+            var serverThread = new Thread(() => ServeLoop(listener)) { IsBackground = true };
+            serverThread.Start();
+
+            var form = new Form
+            {
+                Text = "CUSC OFFICE 2024",
+                Width = 1366,
+                Height = 860,
+                MinimumSize = new Size(960, 640),
+                StartPosition = FormStartPosition.CenterScreen,
+                Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
+            };
+
+            var webView = new WebView2
+            {
+                Dock = DockStyle.Fill
+            };
+            form.Controls.Add(webView);
+
+            form.Load += async (s, e) =>
+            {
+                string userData = Path.Combine(AppDataDir, "wv2data");
+                var env = await CoreWebView2Environment.CreateAsync(null, userData);
+                await webView.EnsureCoreWebView2Async(env);
+                webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+                webView.CoreWebView2.Navigate("http://127.0.0.1:" + port + "/");
+            };
+
+            form.FormClosed += (s, e) =>
+            {
+                try { listener.Stop(); } catch { }
+            };
+
+            Application.Run(form);
+        }
+
         private static int FindFreePort(int preferred)
         {
-            for (int p = preferred; p < preferred + 20; p++)
+            for (int p = preferred; p < preferred + 30; p++)
             {
                 try
                 {
@@ -84,36 +135,7 @@ namespace CuscOfficeLauncher
                 }
                 catch { }
             }
-            return 41800;
-        }
-
-        private static Process LaunchWindow(string url)
-        {
-            string[] candidates = new[]
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
-            };
-
-            string profileDir = Path.Combine(AppDataDir, "profile");
-            Directory.CreateDirectory(profileDir);
-
-            foreach (string exe in candidates)
-            {
-                if (File.Exists(exe))
-                {
-                    return Process.Start(new ProcessStartInfo
-                    {
-                        FileName = exe,
-                        Arguments = "--app=" + url + " --user-data-dir=\"" + profileDir + "\" --window-size=1366,860",
-                        UseShellExecute = false
-                    });
-                }
-            }
-
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-            return null;
+            return 41850;
         }
 
         private static void ServeLoop(HttpListener listener)
@@ -140,7 +162,7 @@ namespace CuscOfficeLauncher
                 if (path == "/api/health")
                 {
                     long rssMb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
-                    string json = "{\"app\":\"CUSC-OFFICE\",\"mode\":\"portable-exe\",\"memoryMB\":{\"rss\":" + rssMb + ",\"heapUsed\":" + rssMb + "}}";
+                    string json = "{\"app\":\"CUSC-OFFICE\",\"mode\":\"native-windows-software\",\"memoryMB\":{\"rss\":" + rssMb + ",\"heapUsed\":" + rssMb + "}}";
                     WriteBytes(ctx.Response, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
                     return;
                 }
