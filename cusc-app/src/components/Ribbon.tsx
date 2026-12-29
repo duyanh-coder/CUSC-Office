@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EditorModule, Lang, RibbonTab, SelectionFormatState, WordContextType } from '../types';
 import { FluentIcon } from '../icons/Office2024Icons';
 import { createTranslator } from '../i18n/translations';
@@ -507,6 +507,23 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [borderMenuOpen, setBorderMenuOpen] = useState(false);
   const [borderMenuPos, setBorderMenuPos] = useState({ x: 200, y: 140 });
+  const borderWrapRef = useRef<HTMLDivElement>(null);
+  const fileWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!borderMenuOpen && !fileMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (borderMenuOpen && borderWrapRef.current && !borderWrapRef.current.contains(target)) {
+        setBorderMenuOpen(false);
+      }
+      if (fileMenuOpen && fileWrapRef.current && !fileWrapRef.current.contains(target)) {
+        setFileMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [borderMenuOpen, fileMenuOpen]);
   const [fileMenuPos, setFileMenuPos] = useState({ x: 8, y: 104 });
   const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
@@ -770,7 +787,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('align', 'center')} {...tip(t('cmd.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('align', 'right')} {...tip(t('cmd.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('toggleWrap')} {...tip('Wrap Text')}>Wrap</button>
-                    <div style={{ position: 'relative', display: 'inline-flex' }}>
+                    <div ref={borderWrapRef} style={{ position: 'relative', display: 'inline-flex' }}>
                       <button
                         className="cusc-btn compact"
                         onClick={(e) => {
@@ -1100,7 +1117,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
       {fileMenuOpen && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 9840 }} onClick={() => setFileMenuOpen(false)} />
-          <div className="cusc-file-menu" style={{ left: fileMenuPos.x, top: fileMenuPos.y }}>
+          <div ref={fileWrapRef} className="cusc-file-menu" style={{ left: fileMenuPos.x, top: fileMenuPos.y }}>
             <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('openNewWordTab'); }}>
               <span className="cusc-file-menu-left"><FluentIcon name="plus" size={14} /> {lang === 'vi' ? 'Tạo mới (New)' : 'New'}</span>
               <span className="cusc-file-menu-shortcut">Ctrl+N</span>

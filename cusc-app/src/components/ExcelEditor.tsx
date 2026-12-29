@@ -349,6 +349,9 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const [showFxModal, setShowFxModal] = useState(false);
     const [fxSuggestIdx, setFxSuggestIdx] = useState(0);
     const [formulaFocused, setFormulaFocused] = useState(false);
+    const [formulaBarDraft, setFormulaBarDraft] = useState<string | null>(null);
+    const formulaInputRef = useRef<HTMLInputElement>(null);
+    const formulaCancelRef = useRef(false);
     const [formulaNavCell, setFormulaNavCell] = useState<string | null>(null);
     const [formulaNavAnchor, setFormulaNavAnchor] = useState<string | null>(null);
     const [freezeTopRow, setFreezeTopRow] = useState(false);
@@ -422,13 +425,13 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const currentCell = activeSheet.cells[selectedCell] || { raw: '' };
 
     const fxQuery = useMemo(() => {
-      const val = editingCell ? editDraft : currentCell.raw;
+      const val = editingCell ? editDraft : (formulaBarDraft ?? currentCell.raw);
       if (!val.startsWith('=')) return null;
       const m = /=([A-Za-z]*)$/.exec(val);
       if (!m) return null;
       const prefix = m[1].toUpperCase();
       return FORMULA_CATALOG.filter((f) => f.name.startsWith(prefix));
-    }, [editingCell, editDraft, currentCell.raw]);
+    }, [editingCell, editDraft, formulaBarDraft, currentCell.raw]);
 
     const selectedKeys = useMemo(() => expandRange(selectedCell, rangeEnd), [selectedCell, rangeEnd]);
     const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
@@ -444,7 +447,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       };
     }, [selectedCell, rangeEnd]);
 
-    const activeFormulaStr = editingCell ? editDraft : currentCell.raw;
+    const activeFormulaStr = editingCell ? editDraft : (formulaBarDraft ?? currentCell.raw);
     const isEditingFormula = (formulaFocused || Boolean(editingCell)) && activeFormulaStr.startsWith('=');
 
     const formulaRefEntries = useMemo(() => extractFormulaRefKeys(activeFormulaStr), [activeFormulaStr]);
@@ -595,7 +598,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     };
 
     const insertOrReplaceFormulaRef = (newRef: string) => {
-      const targetStr = editingCell ? editDraft : currentCell.raw;
+      const targetStr = editingCell ? editDraft : (formulaBarDraft ?? currentCell.raw);
       if (!targetStr.startsWith('=')) return;
       let next = targetStr;
       if (activeRefIndex !== null && formulaRefEntries[activeRefIndex]) {
@@ -623,6 +626,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         }
       }
       if (editingCell) setEditDraft(next);
+      else if (formulaFocused || formulaBarDraft !== null) setFormulaBarDraft(next);
       else updateSingleCell(selectedCell, { raw: next });
     };
 
@@ -1345,6 +1349,13 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         tabIndex={0}
         onKeyDown={(e) => {
           if (editingCell) return;
+          if (
+            e.target instanceof HTMLInputElement ||
+            e.target instanceof HTMLTextAreaElement ||
+            e.target instanceof HTMLSelectElement
+          ) {
+            return;
+          }
           if (e.key === 'Escape') {
             if (isFormatPainting) {
               e.preventDefault();
@@ -1477,32 +1488,76 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
               fx
             </button>
             <input
+              ref={formulaInputRef}
               className="cusc-formula-input"
-              value={currentCell.raw}
+              value={formulaBarDraft ?? currentCell.raw}
               placeholder={lang === 'vi' ? 'Nhập giá trị hoặc gõ = để xem gợi ý công thức (VD: =SUM(D2:D3))' : 'Enter value or type = for formula suggestions (e.g. =SUM(D2:D3))'}
-              onFocus={() => setFormulaFocused(true)}
-              onBlur={() => setTimeout(() => { setFormulaFocused(false); setFormulaNavCell(null); setFormulaNavAnchor(null); }, 180)}
+              onFocus={() => {
+                formulaCancelRef.current = false;
+                setFormulaFocused(true);
+                setFormulaBarDraft(currentCell.raw);
+              }}
+              onBlur={() => {
+                const draftToCommit = formulaBarDraft;
+                const wasCancelled = formulaCancelRef.current;
+                setTimeout(() => {
+                  setFormulaFocused(false);
+                  setFormulaNavCell(null);
+                  setFormulaNavAnchor(null);
+                  if (!wasCancelled && draftToCommit !== null && draftToCommit !== currentCell.raw && !formulaDragStart) {
+                    updateSingleCell(selectedCell, { raw: draftToCommit });
+                  }
+                  setFormulaBarDraft(null);
+                  formulaCancelRef.current = false;
+                }, 180);
+              }}
               onChange={(e) => {
                 setFxSuggestIdx(0);
                 setFormulaNavCell(null);
                 setFormulaNavAnchor(null);
-                updateSingleCell(selectedCell, { raw: e.target.value });
+                setFormulaBarDraft(e.target.value);
               }}
               onKeyDown={(e) => {
+                const draftVal = formulaBarDraft ?? currentCell.raw;
                 if (fxQuery && fxQuery.length > 0) {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setFxSuggestIdx((i) => Math.min(fxQuery.length - 1, i + 1)); return; }
                   if (e.key === 'ArrowUp') { e.preventDefault(); setFxSuggestIdx((i) => Math.max(0, i - 1)); return; }
                   if (e.key === 'Tab') {
                     e.preventDefault();
                     const picked = fxQuery[fxSuggestIdx] || fxQuery[0];
-                    updateSingleCell(selectedCell, { raw: `=${picked.name}(` });
+                    setFormulaBarDraft(`=${picked.name}(`);
                     return;
                   }
                 }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  formulaCancelRef.current = true;
+                  setFormulaBarDraft(null);
+                  setFormulaNavCell(null);
+                  setFormulaNavAnchor(null);
+                  setFormulaFocused(false);
+                  formulaInputRef.current?.blur();
+                  wrapRef.current?.focus({ preventScroll: true });
+                  return;
+                }
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (formulaBarDraft !== null) {
+                    updateSingleCell(selectedCell, { raw: formulaBarDraft });
+                  }
+                  setFormulaBarDraft(null);
+                  setFormulaNavCell(null);
+                  setFormulaNavAnchor(null);
+                  setFormulaFocused(false);
+                  formulaInputRef.current?.blur();
+                  moveSelection(0, 1);
+                  wrapRef.current?.focus({ preventScroll: true });
+                  return;
+                }
                 if (
-                  currentCell.raw.startsWith('=') &&
+                  draftVal.startsWith('=') &&
                   (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
-                  (formulaNavCell !== null || /[=+\-*/,(^<>&]$/.test(currentCell.raw.trim()))
+                  (formulaNavCell !== null || /[=+\-*/,(^<>&]$/.test(draftVal.trim()))
                 ) {
                   e.preventDefault();
                   const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -1533,7 +1588,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     key={fn.name}
                     type="button"
                     className={`cusc-fx-suggest-item ${idx === fxSuggestIdx ? 'active' : ''}`}
-                    onClick={() => updateSingleCell(selectedCell, { raw: `=${fn.name}(` })}
+                    onClick={() => setFormulaBarDraft(`=${fn.name}(`)}
                   >
                     <span className="cusc-fx-name">={fn.name}(...)</span>
                     <span className="cusc-fx-desc">{lang === 'vi' ? fn.descVi : fn.descEn}</span>
