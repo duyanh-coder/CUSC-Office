@@ -506,6 +506,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const [collapsed, setCollapsed] = useState(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [borderMenuOpen, setBorderMenuOpen] = useState(false);
+  const [borderMenuPos, setBorderMenuPos] = useState({ x: 200, y: 140 });
   const [fileMenuPos, setFileMenuPos] = useState({ x: 8, y: 104 });
   const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
@@ -772,7 +773,11 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <div style={{ position: 'relative', display: 'inline-flex' }}>
                       <button
                         className="cusc-btn compact"
-                        onClick={() => setBorderMenuOpen((o) => !o)}
+                        onClick={(e) => {
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setBorderMenuPos({ x: Math.min(r.left, window.innerWidth - 205), y: r.bottom + 4 });
+                          setBorderMenuOpen((o) => !o);
+                        }}
                         onBlur={() => setTimeout(() => setBorderMenuOpen(false), 180)}
                         {...tip(lang === 'vi' ? 'Viền ô (Borders)' : 'Borders')}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
@@ -785,7 +790,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                         <span style={{ fontSize: 10 }}>▾</span>
                       </button>
                       {borderMenuOpen && (
-                        <div className="cusc-border-menu" onMouseDown={(e) => e.preventDefault()}>
+                        <div className="cusc-border-menu" style={{ left: borderMenuPos.x, top: borderMenuPos.y }} onMouseDown={(e) => e.preventDefault()}>
                           {[
                             { id: 'bottom', label: lang === 'vi' ? 'Viền dưới (Bottom)' : 'Bottom Border', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="2" y1="14" x2="14" y2="14" stroke="#111" strokeWidth="1.8" /></> },
                             { id: 'top', label: lang === 'vi' ? 'Viền trên (Top)' : 'Top Border', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="2" y1="2" x2="14" y2="2" stroke="#111" strokeWidth="1.8" /></> },

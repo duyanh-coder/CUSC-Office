@@ -1458,15 +1458,13 @@ html, body, #root {
 }
 
 .cusc-border-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 9999;
-  min-width: 185px;
+  position: fixed;
+  z-index: 9850;
+  min-width: 195px;
   background: #ffffff;
-  border: 1px solid #d1d5db;
+  border: 1px solid #c8c8c8;
   border-radius: 6px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
   padding: 4px 0;
 }
 
