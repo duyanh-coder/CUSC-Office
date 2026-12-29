@@ -1335,6 +1335,55 @@ html, body, #root {
   border-color: transparent;
 }
 
+/* Excel fx Formula Autocomplete Dropdown */
+.cusc-fx-suggest {
+  position: absolute;
+  left: 96px;
+  top: 34px;
+  z-index: 9700;
+  width: 390px;
+  max-height: 230px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  padding: 4px 0;
+}
+
+.cusc-fx-suggest-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 6px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.cusc-fx-suggest-item:hover,
+.cusc-fx-suggest-item.active {
+  background: #e6f4ec;
+}
+
+.cusc-fx-name {
+  font-weight: 700;
+  color: #107c41;
+  font-family: 'Consolas', monospace;
+}
+
+.cusc-fx-desc {
+  font-size: 11px;
+  color: #666;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .cusc-sheet-tabs {
   display: flex;
   align-items: center;

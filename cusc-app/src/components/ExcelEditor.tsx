@@ -20,6 +20,31 @@ interface ExcelEditorProps {
 const COLS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)); // A..Z
 const ROWS = Array.from({ length: 60 }, (_, i) => i + 1);
 
+interface FormulaDef {
+  name: string;
+  syntax: string;
+  descEn: string;
+  descVi: string;
+  category: 'Math' | 'Stats' | 'Logic' | 'Text';
+}
+
+const FORMULA_CATALOG: FormulaDef[] = [
+  { name: 'SUM', syntax: 'SUM(D2:D10)', descEn: 'Adds all numbers in a range of cells.', descVi: 'Tính tổng các số trong vùng ô.', category: 'Math' },
+  { name: 'AVERAGE', syntax: 'AVERAGE(D2:D10)', descEn: 'Returns the average (arithmetic mean).', descVi: 'Tính trung bình cộng.', category: 'Stats' },
+  { name: 'MIN', syntax: 'MIN(D2:D10)', descEn: 'Returns the smallest number in a set.', descVi: 'Tìm giá trị nhỏ nhất.', category: 'Stats' },
+  { name: 'MAX', syntax: 'MAX(D2:D10)', descEn: 'Returns the largest value in a set.', descVi: 'Tìm giá trị lớn nhất.', category: 'Stats' },
+  { name: 'COUNT', syntax: 'COUNT(D2:D10)', descEn: 'Counts cells that contain numbers.', descVi: 'Đếm số ô chứa giá trị số.', category: 'Stats' },
+  { name: 'COUNTA', syntax: 'COUNTA(A2:A10)', descEn: 'Counts non-empty cells in a range.', descVi: 'Đếm số ô không rỗng.', category: 'Stats' },
+  { name: 'IF', syntax: 'IF(B2>5,"High","Low")', descEn: 'Checks a condition and returns one value if TRUE.', descVi: 'Kiểm tra điều kiện Đúng/Sai.', category: 'Logic' },
+  { name: 'ROUND', syntax: 'ROUND(D2,0)', descEn: 'Rounds a number to a specified number of digits.', descVi: 'Làm tròn số theo chữ số thập phân.', category: 'Math' },
+  { name: 'ABS', syntax: 'ABS(B2)', descEn: 'Returns the absolute value of a number.', descVi: 'Trả về giá trị tuyệt đối.', category: 'Math' },
+  { name: 'SQRT', syntax: 'SQRT(B2)', descEn: 'Returns the positive square root.', descVi: 'Tính căn bậc hai.', category: 'Math' },
+  { name: 'POWER', syntax: 'POWER(B2,2)', descEn: 'Returns the result of a number raised to a power.', descVi: 'Tính lũy thừa.', category: 'Math' },
+  { name: 'UPPER', syntax: 'UPPER(A2)', descEn: 'Converts text to uppercase.', descVi: 'Chuyển văn bản thành chữ HOA.', category: 'Text' },
+  { name: 'LOWER', syntax: 'LOWER(A2)', descEn: 'Converts text to lowercase.', descVi: 'Chuyển văn bản thành chữ thường.', category: 'Text' },
+  { name: 'LEN', syntax: 'LEN(A2)', descEn: 'Returns the number of characters in text.', descVi: 'Đếm số ký tự trong ô.', category: 'Text' },
+];
+
 function cellKey(col: string, row: number) {
   return `${col}${row}`;
 }
@@ -167,8 +192,14 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const [editDraft, setEditDraft] = useState('');
     const [showGridlines, setShowGridlines] = useState(true);
     const [showFormulaBar, setShowFormulaBar] = useState(true);
+    const [showFormulasMode, setShowFormulasMode] = useState(false);
+    const [showHeadings, setShowHeadings] = useState(true);
+    const [excelOrientation, setExcelOrientation] = useState<'portrait' | 'landscape'>('landscape');
     const [zoom, setZoom] = useState(100);
     const [showChartModal, setShowChartModal] = useState(false);
+    const [showFxModal, setShowFxModal] = useState(false);
+    const [fxSuggestIdx, setFxSuggestIdx] = useState(0);
+    const [formulaFocused, setFormulaFocused] = useState(false);
 
     // Undo/Redo history
     const historyRef = useRef<SheetData[][]>([]);
@@ -189,6 +220,15 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
     const activeSheet = sheets[activeSheetIdx] || sheets[0];
     const currentCell = activeSheet.cells[selectedCell] || { raw: '' };
+
+    const fxQuery = useMemo(() => {
+      const val = editingCell ? editDraft : currentCell.raw;
+      if (!val.startsWith('=')) return null;
+      const m = /=([A-Za-z]*)$/.exec(val);
+      if (!m) return null;
+      const prefix = m[1].toUpperCase();
+      return FORMULA_CATALOG.filter((f) => f.name.startsWith(prefix));
+    }, [editingCell, editDraft, currentCell.raw]);
 
     const selectedKeys = useMemo(() => expandRange(selectedCell, rangeEnd), [selectedCell, rangeEnd]);
     const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
@@ -300,7 +340,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
     const printOrPdfExcel = (mode: 'print' | 'pdf') => {
       const styleEl = document.createElement('style');
-      styleEl.textContent = `@page { size: A4 landscape; margin: 12mm; }`;
+      styleEl.textContent = `@page { size: A4 ${excelOrientation}; margin: 12mm; }`;
       document.head.appendChild(styleEl);
 
       let printRoot = document.getElementById('cusc-print-root');
@@ -336,7 +376,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       printRoot.innerHTML = `<div class="cusc-print-page"><h3>${docTitle} — ${activeSheet.name}</h3><table>${tableRows}</table></div>`;
 
       if (mode === 'pdf' && isNativeDesktop()) {
-        void nativeExportPdf(`${docTitle.replace(/\.(xlsx|xls|csv)$/i, '')}.pdf`, 'landscape').then(() => styleEl.remove());
+        void nativeExportPdf(`${docTitle.replace(/\.(xlsx|xls|csv)$/i, '')}.pdf`, excelOrientation).then(() => styleEl.remove());
         return;
       }
       if (isNativeDesktop()) {
@@ -439,6 +479,65 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         if (cmd === 'sortDesc') return sortColumn(false);
         if (cmd === 'toggleGridlines') return setShowGridlines((v) => !v);
         if (cmd === 'toggleFormulaBar') return setShowFormulaBar((v) => !v);
+        if (cmd === 'toggleHeadings') return setShowHeadings((v) => !v);
+        if (cmd === 'toggleShowFormulas') return setShowFormulasMode((v) => !v);
+        if (cmd === 'openFxModal') return setShowFxModal(true);
+        if (cmd === 'setOrientation' && (value === 'portrait' || value === 'landscape')) return setExcelOrientation(value);
+        if (cmd === 'clearFormats') return updateSelectionCells({ bold: false, italic: false, underline: false, bg: undefined, color: undefined, numberFormat: 'general' });
+        if (cmd === 'trimWhitespace') {
+          commitSheets((prev) =>
+            prev.map((s, idx) => {
+              if (idx !== activeSheetIdx) return s;
+              const nextCells: Record<string, SheetCell> = {};
+              Object.entries(s.cells).forEach(([k, v]) => {
+                nextCells[k] = { ...v, raw: v.raw.trim() };
+              });
+              return { ...s, cells: nextCells };
+            })
+          );
+          return;
+        }
+        if (cmd === 'insertCol') {
+          const p = parseRef(selectedCell);
+          if (!p) return;
+          commitSheets((prev) =>
+            prev.map((s, idx) => {
+              if (idx !== activeSheetIdx) return s;
+              const nextCells: Record<string, SheetCell> = {};
+              Object.entries(s.cells).forEach(([k, v]) => {
+                const refP = parseRef(k);
+                if (!refP) return;
+                if (refP.col >= p.col && refP.col + 1 < COLS.length) nextCells[cellKey(COLS[refP.col + 1], refP.row)] = v;
+                else if (refP.col < p.col) nextCells[k] = v;
+              });
+              return { ...s, cells: nextCells };
+            })
+          );
+          return;
+        }
+        if (cmd === 'deleteCol') {
+          const p = parseRef(selectedCell);
+          if (!p) return;
+          commitSheets((prev) =>
+            prev.map((s, idx) => {
+              if (idx !== activeSheetIdx) return s;
+              const nextCells: Record<string, SheetCell> = {};
+              Object.entries(s.cells).forEach(([k, v]) => {
+                const refP = parseRef(k);
+                if (!refP || refP.col === p.col) return;
+                if (refP.col > p.col) nextCells[cellKey(COLS[refP.col - 1], refP.row)] = v;
+                else nextCells[k] = v;
+              });
+              return { ...s, cells: nextCells };
+            })
+          );
+          return;
+        }
+        if (cmd === 'addNote') {
+          const note = window.prompt(lang === 'vi' ? 'Ghi chú cho ô này:' : 'Cell Note:', currentCell.note || '');
+          if (note !== null) updateSingleCell(selectedCell, { note });
+          return;
+        }
         if (cmd === 'zoom' && value) return setZoom(Number(value));
         if (cmd === 'insertChart') return setShowChartModal(true);
         if (cmd === 'addSheet') {
@@ -547,15 +646,55 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           }}
         />
         {showFormulaBar && (
-          <div className="cusc-formula-bar">
+          <div className="cusc-formula-bar" style={{ position: 'relative' }}>
             <input className="cusc-cell-ref" value={selectedCell} readOnly />
-            <span className="cusc-fx-badge">fx</span>
+            <button
+              type="button"
+              className="cusc-btn compact"
+              title={lang === 'vi' ? 'Chèn hàm (fx)' : 'Insert Function (fx)'}
+              onClick={() => setShowFxModal(true)}
+              style={{ fontStyle: 'italic', fontWeight: 700, color: '#107c41' }}
+            >
+              fx
+            </button>
             <input
               className="cusc-formula-input"
               value={currentCell.raw}
-              placeholder={lang === 'vi' ? 'Nhập giá trị hoặc công thức (VD: =SUM(D2:D3))' : 'Enter value or formula (e.g. =SUM(D2:D3))'}
-              onChange={(e) => updateSingleCell(selectedCell, { raw: e.target.value })}
+              placeholder={lang === 'vi' ? 'Nhập giá trị hoặc gõ = để xem gợi ý công thức (VD: =SUM(D2:D3))' : 'Enter value or type = for formula suggestions (e.g. =SUM(D2:D3))'}
+              onFocus={() => setFormulaFocused(true)}
+              onBlur={() => setTimeout(() => setFormulaFocused(false), 180)}
+              onChange={(e) => {
+                setFxSuggestIdx(0);
+                updateSingleCell(selectedCell, { raw: e.target.value });
+              }}
+              onKeyDown={(e) => {
+                if (fxQuery && fxQuery.length > 0) {
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setFxSuggestIdx((i) => Math.min(fxQuery.length - 1, i + 1)); return; }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); setFxSuggestIdx((i) => Math.max(0, i - 1)); return; }
+                  if (e.key === 'Tab') {
+                    e.preventDefault();
+                    const picked = fxQuery[fxSuggestIdx] || fxQuery[0];
+                    updateSingleCell(selectedCell, { raw: `=${picked.name}(` });
+                    return;
+                  }
+                }
+              }}
             />
+            {formulaFocused && fxQuery && fxQuery.length > 0 && (
+              <div className="cusc-fx-suggest" onMouseDown={(e) => e.preventDefault()}>
+                {fxQuery.map((fn, idx) => (
+                  <button
+                    key={fn.name}
+                    type="button"
+                    className={`cusc-fx-suggest-item ${idx === fxSuggestIdx ? 'active' : ''}`}
+                    onClick={() => updateSingleCell(selectedCell, { raw: `=${fn.name}(` })}
+                  >
+                    <span className="cusc-fx-name">={fn.name}(...)</span>
+                    <span className="cusc-fx-desc">{lang === 'vi' ? fn.descVi : fn.descEn}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         <div ref={gridWrapRef} className="cusc-excel-grid-scroll">
@@ -563,23 +702,29 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             className={`cusc-excel-table ${showGridlines ? '' : 'no-gridlines'}`}
             style={{ zoom: `${zoom}%` }}
           >
-            <thead>
-              <tr>
-                <th className="row-hdr"></th>
-                {COLS.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
-              </tr>
-            </thead>
+            {showHeadings && (
+              <thead>
+                <tr>
+                  <th className="row-hdr"></th>
+                  {COLS.map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+            )}
             <tbody>
               {ROWS.map((r) => (
                 <tr key={r}>
-                  <th className="row-hdr">{r}</th>
+                  {showHeadings && <th className="row-hdr">{r}</th>}
                   {COLS.map((c) => {
                     const key = cellKey(c, r);
                     const cell = activeSheet.cells[key];
                     const isEditing = editingCell === key;
-                    const display = cell ? formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat) : '';
+                    const display = cell
+                      ? showFormulasMode
+                        ? cell.raw
+                        : formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat)
+                      : '';
                     return (
                       <td
                         key={key}
@@ -673,6 +818,36 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             +
           </button>
         </div>
+
+        {showFxModal && (
+          <div className="cusc-modal-backdrop" onClick={() => setShowFxModal(false)}>
+            <div className="cusc-modal" style={{ width: 520, maxHeight: '80vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ margin: '0 0 10px' }}>{lang === 'vi' ? 'Chèn hàm Excel (Insert Function - fx)' : 'Insert Function (fx)'}</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {FORMULA_CATALOG.map((fn) => (
+                  <button
+                    key={fn.name}
+                    className="cusc-btn"
+                    style={{ justifyContent: 'space-between', border: '1px solid #e5e5e5', padding: '7px 10px' }}
+                    onClick={() => {
+                      updateSingleCell(selectedCell, { raw: `=${fn.syntax}` });
+                      setShowFxModal(false);
+                    }}
+                  >
+                    <span>
+                      <strong style={{ color: '#107c41', fontFamily: 'Consolas, monospace' }}>={fn.syntax}</strong>
+                      <span style={{ marginLeft: 8, fontSize: 11.5, color: '#666' }}>{lang === 'vi' ? fn.descVi : fn.descEn}</span>
+                    </span>
+                    <span style={{ fontSize: 10.5, color: '#888' }}>{fn.category}</span>
+                  </button>
+                ))}
+              </div>
+              <div style={{ marginTop: 12, textAlign: 'right' }}>
+                <button className="cusc-btn" onClick={() => setShowFxModal(false)}>Close</button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {showChartModal && (
           <div className="cusc-modal-backdrop" onClick={() => setShowChartModal(false)}>

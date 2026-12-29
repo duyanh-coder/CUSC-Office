@@ -356,6 +356,13 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
           ],
         },
         {
+          title: 'Cells',
+          items: [
+            { id: 'ins-row', label: '+ Row', icon: 'plus', command: 'insertRow', large: true },
+            { id: 'ins-col', label: '+ Col', icon: 'columns', command: 'insertCol', large: true },
+          ],
+        },
+        {
           title: lang === 'vi' ? 'Biểu đồ' : 'Charts',
           items: [{ id: 'add-chart', label: lang === 'vi' ? 'Biểu đồ cột' : 'Bar Chart', icon: 'table', command: 'insertChart', large: true }],
         },
@@ -368,6 +375,9 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
         {
           title: t('grp.pageSetup'),
           items: [
+            { id: 'ex-port', label: lang === 'vi' ? 'Khổ Dọc' : 'Portrait', icon: 'page-break', command: 'setOrientation', value: 'portrait', large: true },
+            { id: 'ex-land', label: lang === 'vi' ? 'Khổ Ngang' : 'Landscape', icon: 'columns', command: 'setOrientation', value: 'landscape', large: true },
+            { id: 'ex-grid', label: 'Gridlines', icon: 'table', command: 'toggleGridlines', large: true },
             { id: 'print', label: t('cmd.print'), icon: 'print', command: 'openPrintDialog', large: true },
             { id: 'pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
           ],
@@ -381,13 +391,20 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
         {
           title: 'Function Library',
           items: [
-            { id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(D2:D3)', large: true, primary: true },
+            { id: 'fx-dlg', label: 'Insert fx', icon: 'sum', command: 'openFxModal', large: true, primary: true },
+            { id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(D2:D3)', large: true },
             { id: 'f-avg', label: 'AVERAGE', icon: 'sum', command: 'insertFormula', value: '=AVERAGE(D2:D3)', large: true },
             { id: 'f-min', label: 'MIN', icon: 'sum', command: 'insertFormula', value: '=MIN(D2:D3)', large: true },
             { id: 'f-max', label: 'MAX', icon: 'sum', command: 'insertFormula', value: '=MAX(D2:D3)', large: true },
             { id: 'f-cnt', label: 'COUNT', icon: 'sum', command: 'insertFormula', value: '=COUNT(D2:D3)', large: true },
             { id: 'f-if', label: 'IF', icon: 'sum', command: 'insertFormula', value: '=IF(B2>5,"High","Low")', large: true },
             { id: 'f-rnd', label: 'ROUND', icon: 'sum', command: 'insertFormula', value: '=ROUND(D2,0)', large: true },
+          ],
+        },
+        {
+          title: 'Formula Auditing',
+          items: [
+            { id: 'f-show', label: 'Show Formulas', icon: 'book', command: 'toggleShowFormulas', large: true },
           ],
         },
       ],
@@ -397,11 +414,24 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       label: t('tab.data'),
       groups: [
         {
-          title: lang === 'vi' ? 'Sắp xếp & Lọc' : 'Sort & Clean',
+          title: lang === 'vi' ? 'Sắp xếp & Làm sạch' : 'Sort & Data Tools',
           items: [
             { id: 'sort-a', label: 'Sort A→Z', icon: 'indent-inc', command: 'sortAsc', large: true },
             { id: 'sort-z', label: 'Sort Z→A', icon: 'indent-dec', command: 'sortDesc', large: true },
+            { id: 'trim-ws', label: 'Trim Spaces', icon: 'paintbrush', command: 'trimWhitespace', large: true },
             { id: 'clear-cell', label: 'Clear Cell', icon: 'eraser', command: 'clearCell', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'review',
+      label: t('tab.review'),
+      groups: [
+        {
+          title: t('grp.comments'),
+          items: [
+            { id: 'ex-note', label: 'Cell Note', icon: 'comment', command: 'addNote', large: true },
           ],
         },
       ],
@@ -415,6 +445,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
           items: [
             { id: 'v-grid', label: 'Gridlines', icon: 'table', command: 'toggleGridlines', large: true },
             { id: 'v-fx', label: 'Formula Bar', icon: 'sum', command: 'toggleFormulaBar', large: true },
+            { id: 'v-hdr', label: 'Headings', icon: 'columns', command: 'toggleHeadings', large: true },
           ],
         },
         {
@@ -423,6 +454,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
             { id: 'z75', label: '75%', icon: 'search', command: 'zoom', value: '75', large: true },
             { id: 'z100', label: '100%', icon: 'search', command: 'zoom', value: '100', large: true },
             { id: 'z125', label: '125%', icon: 'search', command: 'zoom', value: '125', large: true },
+            { id: 'z150', label: '150%', icon: 'search', command: 'zoom', value: '150', large: true },
           ],
         },
       ],
@@ -730,6 +762,18 @@ export const Ribbon: React.FC<RibbonProps> = ({
                   <button className="cusc-btn large" onClick={() => onCommand('deleteRow')} {...tip('Delete Row')}>
                     <FluentIcon name="eraser" size={18} />
                     <span>- Row</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('insertCol')} {...tip('Insert Column')}>
+                    <FluentIcon name="columns" size={18} />
+                    <span>+ Col</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('deleteCol')} {...tip('Delete Column')}>
+                    <FluentIcon name="eraser" size={18} />
+                    <span>- Col</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('clearFormats')} {...tip('Clear Formats')}>
+                    <FluentIcon name="paintbrush" size={18} />
+                    <span>Clear Fmt</span>
                   </button>
                   <button className="cusc-btn large" onClick={() => onCommand('autoSum')} {...tip('AutoSum')}>
                     <FluentIcon name="sum" size={18} />

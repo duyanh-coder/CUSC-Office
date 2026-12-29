@@ -81,9 +81,7 @@ export const App: React.FC = () => {
   const [options, setOptions] = useState<OfficeOptions>(() => loadSavedOptions());
   const [lang, setLang] = useState<Lang>(() => loadSavedOptions().lang);
   const t = createTranslator(lang);
-  const [tabs, setTabs] = useState<DocumentTab[]>([
-    { id: 'doc-1', title: 'Document1.docx', module: 'word', dirty: false },
-  ]);
+  const [tabs, setTabs] = useState<DocumentTab[]>([]);
   const [activeId, setActiveId] = useState<string>('home');
   const [activeRibbonTab, setActiveRibbonTab] = useState('home');
   const [wordContext, setWordContext] = useState<WordContextType>('none');
