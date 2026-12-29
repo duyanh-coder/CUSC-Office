@@ -1384,18 +1384,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 borderLeft: trackChanges ? '3px solid #c43e1c' : undefined,
               }}
             >
-              <h1>CUSC OFFICE — CUSC-Word</h1>
-              <p>
-                Chào mừng bạn đến với <strong>CUSC-Word</strong> (Giai đoạn 1 của hệ sinh thái{' '}
-                <strong>CUSC OFFICE</strong>). Giao diện Ribbon, icon và quy trình thao tác được thiết kế theo chuẩn{' '}
-                <strong>Microsoft Word</strong>.
-              </p>
-              <h2>1. Tính năng nổi bật</h2>
-              <p>
-                Hỗ trợ đầy đủ định dạng Font, Paragraph, Quick Styles, Find &amp; Replace, chèn bảng biểu, hình ảnh,
-                Header/Footer, Mục lục tự động (Table of Contents), thước đo (Ruler), Navigation Pane, đá»c văn bản
-                (Read Aloud), mở/lưu trực tiếp <code>.docx</code> và xuất PDF.
-              </p>
+              <h1>CUSC-Word</h1>
+              <p>Tài liệu mới — <strong>CUSC OFFICE</strong>.</p>
             </div>
             <div
               style={{ minHeight: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined }}

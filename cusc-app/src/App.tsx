@@ -93,7 +93,7 @@ export const App: React.FC = () => {
     underline: false,
     strike: false,
   });
-  const [statusText, setStatusText] = useState('CUSC Office Ready | Ultra-lightweight Mode');
+  const [statusText, setStatusText] = useState('Ready');
   const [isWinMaximized, setIsWinMaximized] = useState(false);
   const [showNewTemplateModal, setShowNewTemplateModal] = useState(false);
   const [showOptionsModal, setShowOptionsModal] = useState(false);
@@ -507,8 +507,8 @@ export const App: React.FC = () => {
 
       <footer className="cusc-statusbar">
         <span>{statusText}</span>
-        <span className="cusc-perf-pill">
-          ● Low-RAM Mode {health.bridgeOnline ? `(${health.rssMB} MB)` : '(Standalone)'} · Tabs: {tabs.length}
+        <span style={{ color: '#555' }}>
+          CUSC OFFICE · Tabs: {tabs.length}
         </span>
       </footer>
 
