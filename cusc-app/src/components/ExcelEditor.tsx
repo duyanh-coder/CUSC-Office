@@ -149,6 +149,34 @@ function evalFormula(raw: string, cells: Record<string, SheetCell>, depth = 0): 
   return '#FORMULA';
 }
 
+function shiftFormulaRefs(formula: string, dc: number, dr: number): string {
+  if (!formula.startsWith('=')) return formula;
+  return formula.replace(/(\$?)([A-Z]+)(\$?)(\d+)/g, (_m, absC, colStr, absR, rowStr) => {
+    const colIdx = colStr.charCodeAt(0) - 65;
+    const rowNum = Number(rowStr);
+    const nextCol = absC ? colIdx : Math.max(0, Math.min(COLS.length - 1, colIdx + dc));
+    const nextRow = absR ? rowNum : Math.max(1, Math.min(ROWS.length, rowNum + dr));
+    return `${absC}${String.fromCharCode(65 + nextCol)}${absR}${nextRow}`;
+  });
+}
+
+function extractFormulaRefKeys(formula: string): { token: string; keys: string[] }[] {
+  if (!formula.startsWith('=')) return [];
+  const res: { token: string; keys: string[] }[] = [];
+  const rx = /([A-Z]+\d+:[A-Z]+\d+|[A-Z]+\d+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(formula)) !== null) {
+    const tok = m[1].toUpperCase();
+    if (tok.includes(':')) {
+      const [a, b] = tok.split(':');
+      res.push({ token: m[1], keys: expandRange(a, b) });
+    } else {
+      res.push({ token: m[1], keys: [tok] });
+    }
+  }
+  return res;
+}
+
 function formatCellValue(val: string, fmt?: SheetCell['numberFormat']): string {
   if (!fmt || fmt === 'general' || val === '' || val.startsWith('#')) return val;
   const num = Number(val);
@@ -201,6 +229,13 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const [fxSuggestIdx, setFxSuggestIdx] = useState(0);
     const [formulaFocused, setFormulaFocused] = useState(false);
 
+    // Mouse drag selection & fill handle state
+    const [isDraggingGrid, setIsDraggingGrid] = useState(false);
+    const [isFillDragging, setIsFillDragging] = useState(false);
+    const [fillEndCell, setFillEndCell] = useState<string | null>(null);
+    const [formulaDragStart, setFormulaDragStart] = useState<string | null>(null);
+    const [activeRefIndex, setActiveRefIndex] = useState<number | null>(null);
+
     // Undo/Redo history
     const historyRef = useRef<SheetData[][]>([]);
     const historyIdxRef = useRef<number>(-1);
@@ -232,6 +267,151 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
     const selectedKeys = useMemo(() => expandRange(selectedCell, rangeEnd), [selectedCell, rangeEnd]);
     const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
+
+    const activeFormulaStr = editingCell ? editDraft : currentCell.raw;
+    const isEditingFormula = (formulaFocused || Boolean(editingCell)) && activeFormulaStr.startsWith('=');
+
+    const formulaRefEntries = useMemo(() => extractFormulaRefKeys(activeFormulaStr), [activeFormulaStr]);
+    const formulaRefSet = useMemo(() => {
+      const s = new Set<string>();
+      formulaRefEntries.forEach((entry) => entry.keys.forEach((k) => s.add(k)));
+      return s;
+    }, [formulaRefEntries]);
+
+    const fillPreviewKeys = useMemo(() => {
+      if (!isFillDragging || !fillEndCell) return new Set<string>();
+      return new Set(expandRange(selectedCell, fillEndCell));
+    }, [isFillDragging, fillEndCell, selectedCell]);
+
+    const applyAutoFill = (targetEndKey: string) => {
+      const sP = parseRef(selectedCell);
+      const eP = parseRef(rangeEnd);
+      const tP = parseRef(targetEndKey);
+      if (!sP || !eP || !tP) return;
+
+      const minC = Math.min(sP.col, eP.col);
+      const maxC = Math.max(sP.col, eP.col);
+      const minR = Math.min(sP.row, eP.row);
+      const maxR = Math.max(sP.row, eP.row);
+      const srcCols = maxC - minC + 1;
+      const srcRows = maxR - minR + 1;
+
+      commitSheets((prev) =>
+        prev.map((s, idx) => {
+          if (idx !== activeSheetIdx) return s;
+          const nextCells = { ...s.cells };
+
+          // Fill Down
+          if (tP.row > maxR) {
+            for (let c = minC; c <= maxC; c++) {
+              const colChar = COLS[c];
+              const srcVals: SheetCell[] = [];
+              for (let r = minR; r <= maxR; r++) {
+                srcVals.push(s.cells[cellKey(colChar, r)] || { raw: '' });
+              }
+              const num0 = Number(srcVals[0]?.raw);
+              const num1 = srcVals.length >= 2 ? Number(srcVals[1]?.raw) : NaN;
+              const hasStep = srcVals.length >= 2 && !Number.isNaN(num0) && !Number.isNaN(num1);
+              const step = hasStep ? num1 - num0 : 1;
+
+              for (let r = maxR + 1; r <= tP.row; r++) {
+                const offset = r - minR;
+                const srcItem = srcVals[offset % srcRows];
+                let nextRaw = srcItem.raw;
+                if (srcItem.raw.startsWith('=')) {
+                  const rowDelta = r - (minR + (offset % srcRows));
+                  nextRaw = shiftFormulaRefs(srcItem.raw, 0, rowDelta);
+                } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
+                  nextRaw = String(Number(srcItem.raw) + (r - maxR));
+                } else if (hasStep) {
+                  nextRaw = String(num0 + offset * step);
+                } else {
+                  const txtNum = /^(.*?)(\d+)$/.exec(srcItem.raw);
+                  if (txtNum) nextRaw = `${txtNum[1]}${Number(txtNum[2]) + (r - minR)}`;
+                }
+                nextCells[cellKey(colChar, r)] = { ...srcItem, raw: nextRaw };
+              }
+            }
+          }
+          // Fill Right
+          else if (tP.col > maxC) {
+            for (let r = minR; r <= maxR; r++) {
+              const srcVals: SheetCell[] = [];
+              for (let c = minC; c <= maxC; c++) {
+                srcVals.push(s.cells[cellKey(COLS[c], r)] || { raw: '' });
+              }
+              const num0 = Number(srcVals[0]?.raw);
+              const num1 = srcVals.length >= 2 ? Number(srcVals[1]?.raw) : NaN;
+              const hasStep = srcVals.length >= 2 && !Number.isNaN(num0) && !Number.isNaN(num1);
+              const step = hasStep ? num1 - num0 : 1;
+
+              for (let c = maxC + 1; c <= tP.col; c++) {
+                const offset = c - minC;
+                const srcItem = srcVals[offset % srcCols];
+                let nextRaw = srcItem.raw;
+                if (srcItem.raw.startsWith('=')) {
+                  const colDelta = c - (minC + (offset % srcCols));
+                  nextRaw = shiftFormulaRefs(srcItem.raw, colDelta, 0);
+                } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
+                  nextRaw = String(Number(srcItem.raw) + (c - maxC));
+                } else if (hasStep) {
+                  nextRaw = String(num0 + offset * step);
+                }
+                nextCells[cellKey(COLS[c], r)] = { ...srcItem, raw: nextRaw };
+              }
+            }
+          }
+          return { ...s, cells: nextCells };
+        })
+      );
+      setRangeEnd(targetEndKey);
+    };
+
+    const insertOrReplaceFormulaRef = (newRef: string) => {
+      const targetStr = editingCell ? editDraft : currentCell.raw;
+      if (!targetStr.startsWith('=')) return;
+      let next = targetStr;
+      if (activeRefIndex !== null && formulaRefEntries[activeRefIndex]) {
+        const oldTok = formulaRefEntries[activeRefIndex].token;
+        let idxCount = 0;
+        next = targetStr.replace(/([A-Z]+\d+:[A-Z]+\d+|[A-Z]+\d+)/gi, (m) => {
+          const out = idxCount === activeRefIndex ? newRef : m;
+          idxCount++;
+          return out;
+        });
+        if (next === targetStr && oldTok !== newRef) {
+          next = targetStr.replace(oldTok, newRef);
+        }
+      } else if (/[+\-*/,(]$/.test(targetStr.trim())) {
+        next = targetStr + newRef;
+      } else {
+        // Replace the last reference token if user clicked a new cell while editing
+        const matches = Array.from(targetStr.matchAll(/([A-Z]+\d+:[A-Z]+\d+|[A-Z]+\d+)/gi));
+        if (matches.length > 0) {
+          const last = matches[matches.length - 1];
+          const pos = last.index ?? 0;
+          next = targetStr.slice(0, pos) + newRef + targetStr.slice(pos + last[0].length);
+        } else {
+          next = targetStr + newRef;
+        }
+      }
+      if (editingCell) setEditDraft(next);
+      else updateSingleCell(selectedCell, { raw: next });
+    };
+
+    useEffect(() => {
+      const onWinMouseUp = () => {
+        if (isFillDragging && fillEndCell) {
+          applyAutoFill(fillEndCell);
+        }
+        setIsDraggingGrid(false);
+        setIsFillDragging(false);
+        setFillEndCell(null);
+        setFormulaDragStart(null);
+      };
+      window.addEventListener('mouseup', onWinMouseUp);
+      return () => window.removeEventListener('mouseup', onWinMouseUp);
+    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd]);
 
     useEffect(() => {
       const nums = selectedKeys
@@ -728,8 +908,9 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     return (
                       <td
                         key={key}
-                        className={`${selectedCell === key ? 'selected' : selectedSet.has(key) ? 'in-range' : ''}`}
+                        className={`${selectedCell === key ? 'selected' : selectedSet.has(key) ? 'in-range' : ''} ${fillPreviewKeys.has(key) ? 'fill-preview' : ''} ${formulaRefSet.has(key) ? 'ref-highlight' : ''}`}
                         style={{
+                          position: 'relative',
                           fontWeight: cell?.bold ? 700 : 400,
                           fontStyle: cell?.italic ? 'italic' : 'normal',
                           textDecoration: cell?.underline ? 'underline' : 'none',
@@ -738,14 +919,41 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           color: cell?.color || undefined,
                           whiteSpace: cell?.wrap ? 'normal' : 'nowrap',
                         }}
-                        onClick={(e) => {
+                        onMouseDown={(e) => {
+                          if (isEditingFormula && key !== selectedCell) {
+                            e.preventDefault();
+                            const existingIdx = formulaRefEntries.findIndex((ent) => ent.keys.includes(key));
+                            if (existingIdx >= 0) {
+                              setActiveRefIndex(existingIdx);
+                            } else {
+                              setActiveRefIndex(null);
+                            }
+                            setFormulaDragStart(key);
+                            insertOrReplaceFormulaRef(key);
+                            return;
+                          }
                           if (e.shiftKey) {
                             setRangeEnd(key);
                           } else {
                             setSelectedCell(key);
                             setRangeEnd(key);
+                            setIsDraggingGrid(true);
                           }
                           setEditingCell(null);
+                        }}
+                        onMouseEnter={() => {
+                          if (isFillDragging) {
+                            setFillEndCell(key);
+                            return;
+                          }
+                          if (formulaDragStart && isEditingFormula) {
+                            const refStr = formulaDragStart === key ? key : `${formulaDragStart}:${key}`;
+                            insertOrReplaceFormulaRef(refStr);
+                            return;
+                          }
+                          if (isDraggingGrid) {
+                            setRangeEnd(key);
+                          }
                         }}
                         onDoubleClick={() => {
                           setSelectedCell(key);
@@ -761,8 +969,10 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                             value={editDraft}
                             onChange={(e) => setEditDraft(e.target.value)}
                             onBlur={() => {
-                              updateSingleCell(key, { raw: editDraft });
-                              setEditingCell(null);
+                              if (!formulaDragStart) {
+                                updateSingleCell(key, { raw: editDraft });
+                                setEditingCell(null);
+                              }
                             }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
@@ -782,6 +992,18 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           />
                         ) : (
                           display
+                        )}
+                        {rangeEnd === key && !isEditing && (
+                          <div
+                            className="cusc-fill-handle"
+                            title={lang === 'vi' ? 'Kéo để điền chuỗi số hoặc sao chép công thức' : 'Drag to fill series or copy formula'}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setIsFillDragging(true);
+                              setFillEndCell(key);
+                            }}
+                          />
                         )}
                       </td>
                     );
