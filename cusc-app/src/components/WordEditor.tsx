@@ -370,7 +370,31 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showPageBorder, setShowPageBorder] = useState(false);
   const [spellCheck, setSpellCheck] = useState(defaultOptions?.defaultSpellCheck ?? true);
   const [trackChanges, setTrackChanges] = useState(false);
-  const [copiedStyle, setCopiedStyle] = useState<{ fontName: string; bold: boolean; italic: boolean } | null>(null);
+  const [copiedStyle, setCopiedStyle] = useState<{
+    fontName: string;
+    fontSize: string;
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    foreColor: string;
+  } | null>(null);
+
+  const applyCopiedStyleToSelection = () => {
+    if (!copiedStyle) return;
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    if (copiedStyle.fontName) document.execCommand('fontName', false, copiedStyle.fontName);
+    if (copiedStyle.fontSize) document.execCommand('fontSize', false, copiedStyle.fontSize);
+    if (copiedStyle.bold !== document.queryCommandState('bold')) document.execCommand('bold');
+    if (copiedStyle.italic !== document.queryCommandState('italic')) document.execCommand('italic');
+    if (copiedStyle.underline !== document.queryCommandState('underline')) document.execCommand('underline');
+    if (copiedStyle.foreColor) document.execCommand('foreColor', false, copiedStyle.foreColor);
+    setCopiedStyle(null);
+    detectSelectionFormat();
+    pushHistory();
+    onDirty?.();
+  };
   const [wordStats, setWordStats] = useState({ pages: 1, words: 0, chars: 0, charsNoSpace: 0, paragraphs: 0 });
 
   const refreshHeadingsAndStats = () => {
@@ -697,15 +721,14 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           if (!copiedStyle) {
             setCopiedStyle({
               fontName: document.queryCommandValue('fontName') || 'Calibri',
+              fontSize: document.queryCommandValue('fontSize') || '3',
               bold: document.queryCommandState('bold'),
               italic: document.queryCommandState('italic'),
+              underline: document.queryCommandState('underline'),
+              foreColor: document.queryCommandValue('foreColor') || '#1f1f1f',
             });
           } else {
-            el.focus();
-            document.execCommand('fontName', false, copiedStyle.fontName);
-            if (copiedStyle.bold !== document.queryCommandState('bold')) document.execCommand('bold');
-            if (copiedStyle.italic !== document.queryCommandState('italic')) document.execCommand('italic');
-            setCopiedStyle(null);
+            applyCopiedStyleToSelection();
           }
           return;
         case 'insertTable': {
@@ -1343,6 +1366,13 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               }}
               onMouseUp={() => {
                 saveSelection();
+                if (copiedStyle) {
+                  const sel = window.getSelection();
+                  if (sel && !sel.isCollapsed) {
+                    applyCopiedStyleToSelection();
+                    return;
+                  }
+                }
                 detectSelectionFormat();
               }}
               onBlur={saveSelection}

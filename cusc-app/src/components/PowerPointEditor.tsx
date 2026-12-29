@@ -41,6 +41,7 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
     ]);
     const [activeIdx, setActiveIdx] = useState(0);
     const [isPresenting, setIsPresenting] = useState(false);
+    const [copiedSlideFmt, setCopiedSlideFmt] = useState<{ theme: SlideItem['theme']; layout: SlideItem['layout'] } | null>(null);
 
     const current = slides[activeIdx] || slides[0];
 
@@ -148,6 +149,15 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
         if (cmd === 'openFile') return fileInputRef.current?.click();
         if (cmd === 'startShow') return setIsPresenting(true);
         if (cmd === 'setTheme' && value) return updateCurrent({ theme: value as SlideItem['theme'] });
+        if (cmd === 'formatPainter') {
+          if (!copiedSlideFmt) {
+            setCopiedSlideFmt({ theme: current.theme, layout: current.layout });
+          } else {
+            updateCurrent({ theme: copiedSlideFmt.theme, layout: copiedSlideFmt.layout });
+            setCopiedSlideFmt(null);
+          }
+          return;
+        }
         if (cmd === 'addSlide') {
           const next: SlideItem = {
             id: String(Date.now()),

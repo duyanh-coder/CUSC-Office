@@ -352,6 +352,17 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const [formulaNavAnchor, setFormulaNavAnchor] = useState<string | null>(null);
     const [freezeTopRow, setFreezeTopRow] = useState(false);
     const [printArea, setPrintArea] = useState<string | null>(null);
+    const [copiedFormat, setCopiedFormat] = useState<Omit<SheetCell, 'raw' | 'note'> | null>(null);
+    const [isFormatPainting, setIsFormatPainting] = useState(false);
+    const [cellClipboard, setCellClipboard] = useState<{
+      minC: number;
+      minR: number;
+      cols: number;
+      rows: number;
+      data: Record<string, SheetCell>;
+      isCut?: boolean;
+    } | null>(null);
+    const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
     // Print & Page Setup state
     const [showPrintPreview, setShowPrintPreview] = useState(false);
@@ -480,7 +491,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   const txtNum = /^(.*?)(\d+)$/.exec(srcItem.raw);
                   if (txtNum) nextRaw = `${txtNum[1]}${Number(txtNum[2]) + (r - minR)}`;
                 }
-                nextCells[cellKey(colChar, r)] = { ...srcItem, raw: nextRaw };
+                const destKey = cellKey(colChar, r);
+                nextCells[destKey] = { ...(nextCells[destKey] || { raw: '' }), raw: nextRaw };
               }
             }
           }
@@ -503,7 +515,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                 } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
                   nextRaw = String(Number(srcItem.raw) - dist);
                 }
-                nextCells[cellKey(colChar, r)] = { ...srcItem, raw: nextRaw };
+                const destKey = cellKey(colChar, r);
+                nextCells[destKey] = { ...(nextCells[destKey] || { raw: '' }), raw: nextRaw };
               }
             }
           }
@@ -532,7 +545,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                 } else if (hasStep) {
                   nextRaw = String(num0 + offset * step);
                 }
-                nextCells[cellKey(COLS[c], r)] = { ...srcItem, raw: nextRaw };
+                const destKey = cellKey(COLS[c], r);
+                nextCells[destKey] = { ...(nextCells[destKey] || { raw: '' }), raw: nextRaw };
               }
             }
           }
@@ -554,7 +568,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                 } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
                   nextRaw = String(Number(srcItem.raw) - dist);
                 }
-                nextCells[cellKey(COLS[c], r)] = { ...srcItem, raw: nextRaw };
+                const destKey = cellKey(COLS[c], r);
+                nextCells[destKey] = { ...(nextCells[destKey] || { raw: '' }), raw: nextRaw };
               }
             }
           }
@@ -596,19 +611,124 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       else updateSingleCell(selectedCell, { raw: next });
     };
 
+    const copySelectionToClipboard = (isCut = false) => {
+      const sP = parseRef(selectedCell);
+      const eP = parseRef(rangeEnd);
+      if (!sP || !eP) return;
+      const minC = Math.min(sP.col, eP.col);
+      const maxC = Math.max(sP.col, eP.col);
+      const minR = Math.min(sP.row, eP.row);
+      const maxR = Math.max(sP.row, eP.row);
+      const data: Record<string, SheetCell> = {};
+      const lines: string[] = [];
+      for (let r = minR; r <= maxR; r++) {
+        const rowTexts: string[] = [];
+        for (let c = minC; c <= maxC; c++) {
+          const k = cellKey(COLS[c], r);
+          const cell = activeSheet.cells[k] || { raw: '' };
+          data[`${c - minC}:${r - minR}`] = { ...cell };
+          rowTexts.push(evalFormula(cell.raw, activeSheet.cells));
+        }
+        lines.push(rowTexts.join('\t'));
+      }
+      setCellClipboard({ minC, minR, cols: maxC - minC + 1, rows: maxR - minR + 1, data, isCut });
+      void navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+      if (isCut) updateSelectionCells({ raw: '' });
+    };
+
+    const pasteFromClipboard = async (valuesOnly = false) => {
+      const dstP = parseRef(selectedCell);
+      if (!dstP) return;
+      if (cellClipboard) {
+        const dc = dstP.col - cellClipboard.minC;
+        const dr = dstP.row - cellClipboard.minR;
+        commitSheets((prev) =>
+          prev.map((s, idx) => {
+            if (idx !== activeSheetIdx) return s;
+            const nextCells = { ...s.cells };
+            for (let r = 0; r < cellClipboard.rows; r++) {
+              for (let c = 0; c < cellClipboard.cols; c++) {
+                const tc = dstP.col + c;
+                const tr = dstP.row + r;
+                if (tc >= COLS.length || tr > ROWS.length) continue;
+                const src = cellClipboard.data[`${c}:${r}`];
+                if (!src) continue;
+                const targetKey = cellKey(COLS[tc], tr);
+                if (valuesOnly) {
+                  const val = evalFormula(src.raw, activeSheet.cells);
+                  nextCells[targetKey] = { ...(nextCells[targetKey] || { raw: '' }), raw: val };
+                } else {
+                  const nextRaw = src.raw.startsWith('=') ? shiftFormulaRefs(src.raw, dc, dr) : src.raw;
+                  nextCells[targetKey] = { ...src, raw: nextRaw };
+                }
+              }
+            }
+            return { ...s, cells: nextCells };
+          })
+        );
+        return;
+      }
+      try {
+        const txt = await navigator.clipboard?.readText();
+        if (!txt) return;
+        const rowsArr = txt.replace(/\r/g, '').split('\n');
+        commitSheets((prev) =>
+          prev.map((s, idx) => {
+            if (idx !== activeSheetIdx) return s;
+            const nextCells = { ...s.cells };
+            rowsArr.forEach((line, rIdx) => {
+              line.split('\t').forEach((val, cIdx) => {
+                const tc = dstP.col + cIdx;
+                const tr = dstP.row + rIdx;
+                if (tc < COLS.length && tr <= ROWS.length) {
+                  const k = cellKey(COLS[tc], tr);
+                  nextCells[k] = { ...(nextCells[k] || { raw: '' }), raw: val };
+                }
+              });
+            });
+            return { ...s, cells: nextCells };
+          })
+        );
+      } catch {
+        // ignore clipboard permission errors
+      }
+    };
+
+    const startOrApplyFormatPainter = () => {
+      if (!isFormatPainting || !copiedFormat) {
+        const { raw: _r, note: _n, ...fmt } = currentCell;
+        setCopiedFormat(fmt);
+        setIsFormatPainting(true);
+      } else {
+        updateSelectionCells(copiedFormat);
+        setIsFormatPainting(false);
+        setCopiedFormat(null);
+      }
+    };
+
     useEffect(() => {
       const onWinMouseUp = () => {
         if (isFillDragging && fillEndCell) {
           applyAutoFill(fillEndCell);
+        }
+        if (isDraggingGrid && isFormatPainting && copiedFormat) {
+          updateSelectionCells(copiedFormat);
+          setIsFormatPainting(false);
+          setCopiedFormat(null);
         }
         setIsDraggingGrid(false);
         setIsFillDragging(false);
         setFillEndCell(null);
         setFormulaDragStart(null);
       };
+      const onWinClick = () => setContextMenu(null);
       window.addEventListener('mouseup', onWinMouseUp);
-      return () => window.removeEventListener('mouseup', onWinMouseUp);
-    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd, activeSheetIdx]);
+      window.addEventListener('click', onWinClick);
+      return () => {
+        window.removeEventListener('mouseup', onWinMouseUp);
+        window.removeEventListener('click', onWinClick);
+      };
+    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd, activeSheetIdx, isDraggingGrid, isFormatPainting, copiedFormat]);
 
     useEffect(() => {
       const nums = selectedKeys
@@ -957,6 +1077,10 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           }
           return;
         }
+        if (cmd === 'copyCells') return copySelectionToClipboard(false);
+        if (cmd === 'cutCells') return copySelectionToClipboard(true);
+        if (cmd === 'pasteCells') return void pasteFromClipboard(false);
+        if (cmd === 'formatPainter') return startOrApplyFormatPainter();
         if (cmd === 'saveXlsx') return void exportXlsx();
         if (cmd === 'exportPdf') return printOrPdfExcel('pdf');
         if (cmd === 'openPrintDialog' || cmd === 'openPrintPreview') return void handlePrintPreviewOpen();
@@ -1159,21 +1283,44 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         tabIndex={0}
         onKeyDown={(e) => {
           if (editingCell) return;
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          if (e.key === 'Escape' && isFormatPainting) {
             e.preventDefault();
-            if (historyIdxRef.current > 0) {
-              historyIdxRef.current -= 1;
-              setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
-            }
+            setIsFormatPainting(false);
+            setCopiedFormat(null);
             return;
           }
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-            e.preventDefault();
-            if (historyIdxRef.current < historyRef.current.length - 1) {
-              historyIdxRef.current += 1;
-              setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
+          if (e.ctrlKey || e.metaKey) {
+            const k = e.key.toLowerCase();
+            if (k === 'z') {
+              e.preventDefault();
+              if (historyIdxRef.current > 0) {
+                historyIdxRef.current -= 1;
+                setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
+              }
+              return;
             }
-            return;
+            if (k === 'y') {
+              e.preventDefault();
+              if (historyIdxRef.current < historyRef.current.length - 1) {
+                historyIdxRef.current += 1;
+                setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
+              }
+              return;
+            }
+            if (k === 'c') { e.preventDefault(); copySelectionToClipboard(false); return; }
+            if (k === 'x') { e.preventDefault(); copySelectionToClipboard(true); return; }
+            if (k === 'v') { e.preventDefault(); void pasteFromClipboard(false); return; }
+            if (k === 'b') { e.preventDefault(); updateSelectionCells({ bold: !currentCell.bold }); return; }
+            if (k === 'i') { e.preventDefault(); updateSelectionCells({ italic: !currentCell.italic }); return; }
+            if (k === 'u') { e.preventDefault(); updateSelectionCells({ underline: !currentCell.underline }); return; }
+            if (k === 's') { e.preventDefault(); void exportXlsx(); return; }
+            if (k === 'p') { e.preventDefault(); void handlePrintPreviewOpen(); return; }
+            if (k === 'a') {
+              e.preventDefault();
+              setSelectedCell('A1');
+              setRangeEnd(`${COLS[COLS.length - 1]}${ROWS.length}`);
+              return;
+            }
           }
           if (e.key === 'ArrowDown') { e.preventDefault(); moveSelection(0, 1, e.shiftKey); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); moveSelection(0, -1, e.shiftKey); }
@@ -1320,6 +1467,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         <div
           ref={gridWrapRef}
           className="cusc-excel-grid-scroll"
+          style={{ cursor: isFormatPainting ? 'crosshair' : undefined }}
           onWheel={(e) => {
             if (e.shiftKey && e.deltaY !== 0 && e.deltaX === 0 && gridWrapRef.current) {
               gridWrapRef.current.scrollLeft += e.deltaY;
@@ -1397,6 +1545,14 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           }
                           setEditingCell(null);
                           wrapRef.current?.focus({ preventScroll: true });
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          if (!selectedSet.has(key)) {
+                            setSelectedCell(key);
+                            setRangeEnd(key);
+                          }
+                          setContextMenu({ x: e.clientX, y: e.clientY });
                         }}
                         onMouseEnter={() => {
                           if (isFillDragging) {
@@ -1539,6 +1695,47 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             +
           </button>
         </div>
+
+        {contextMenu && (
+          <div
+            className="cusc-context-menu"
+            style={{ left: Math.min(contextMenu.x, window.innerWidth - 220), top: Math.min(contextMenu.y, window.innerHeight - 340) }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button className="cusc-context-item" onClick={() => { copySelectionToClipboard(true); setContextMenu(null); }}>
+              <span>✂ {lang === 'vi' ? 'Cắt (Cut)' : 'Cut'}</span><span style={{ color: '#888' }}>Ctrl+X</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { copySelectionToClipboard(false); setContextMenu(null); }}>
+              <span>📋 {lang === 'vi' ? 'Sao chép (Copy)' : 'Copy'}</span><span style={{ color: '#888' }}>Ctrl+C</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { void pasteFromClipboard(false); setContextMenu(null); }}>
+              <span>📥 {lang === 'vi' ? 'Dán (Paste)' : 'Paste'}</span><span style={{ color: '#888' }}>Ctrl+V</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { void pasteFromClipboard(true); setContextMenu(null); }}>
+              <span>🔢 {lang === 'vi' ? 'Chỉ dán giá trị (Paste Values)' : 'Paste Values Only'}</span>
+            </button>
+            <div className="cusc-context-sep" />
+            <button className="cusc-context-item" onClick={() => { startOrApplyFormatPainter(); setContextMenu(null); }}>
+              <span>🖌 {lang === 'vi' ? 'Sao chép định dạng (Format Painter)' : 'Format Painter'}</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { updateSelectionCells({ raw: '' }); setContextMenu(null); }}>
+              <span>⌫ {lang === 'vi' ? 'Xóa nội dung (Clear Contents)' : 'Clear Contents'}</span><span style={{ color: '#888' }}>Del</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { updateSelectionCells({ bold: false, italic: false, underline: false, bg: undefined, color: undefined, border: false, numberFormat: 'general' }); setContextMenu(null); }}>
+              <span>🧹 {lang === 'vi' ? 'Xóa định dạng (Clear Formats)' : 'Clear Formats'}</span>
+            </button>
+            <div className="cusc-context-sep" />
+            <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP) return; if (refP.row >= p.row) nextCells[cellKey(COLS[refP.col], refP.row + 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
+              <span>➕ {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP || refP.row === p.row) return; if (refP.row > p.row) nextCells[cellKey(COLS[refP.col], refP.row - 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
+              <span>➖ {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { const note = window.prompt(lang === 'vi' ? 'Ghi chú cho ô này:' : 'Cell Note:', currentCell.note || ''); if (note !== null) updateSingleCell(selectedCell, { note }); setContextMenu(null); }}>
+              <span>💬 {lang === 'vi' ? 'Thêm / Sửa ghi chú (Cell Note)' : 'Insert / Edit Note'}</span>
+            </button>
+          </div>
+        )}
 
         {showPrintPreview && (() => {
           const allPages = buildPrintPagesData();

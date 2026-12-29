@@ -482,7 +482,7 @@ function buildPptTabs(t: (k: string) => string): RibbonTab[] {
       id: 'home',
       label: t('tab.home'),
       groups: [
-        { title: 'Slides', items: [{ id: 'new-slide', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true, primary: true }, { id: 'dup-slide', label: 'Duplicate', icon: 'copy', command: 'duplicateSlide', large: true }] },
+        { title: 'Slides', items: [{ id: 'new-slide', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true, primary: true }, { id: 'dup-slide', label: 'Duplicate', icon: 'copy', command: 'duplicateSlide', large: true }, { id: 'ppt-fp', label: 'Format Painter', icon: 'paintbrush', command: 'formatPainter', large: true }] },
         { title: t('grp.export'), items: [{ id: 'open-pptx', label: 'Open .pptx', icon: 'open', command: 'openFile', large: true }, { id: 'save-pptx', label: 'Save .pptx', icon: 'save', command: 'savePptx', large: true }, { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true }] },
       ],
     },
@@ -718,6 +718,25 @@ export const Ribbon: React.FC<RibbonProps> = ({
             </div>
           ) : module === 'excel' && currentTab.id === 'home' ? (
             <div className="cusc-ribbon-body">
+              {/* Clipboard & Format Painter */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <button className="cusc-btn large" onClick={() => onCommand('pasteCells')} {...tip(lang === 'vi' ? 'Dán' : 'Paste', undefined, 'Ctrl+V')}>
+                    <FluentIcon name="paste" size={18} />
+                    <span>{lang === 'vi' ? 'Dán' : 'Paste'}</span>
+                  </button>
+                  <div className="cusc-ribbon-rows">
+                    <button className="cusc-btn compact" onClick={() => onCommand('cutCells')} {...tip(lang === 'vi' ? 'Cắt' : 'Cut', undefined, 'Ctrl+X')}>✂ {lang === 'vi' ? 'Cắt' : 'Cut'}</button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('copyCells')} {...tip(lang === 'vi' ? 'Sao chép' : 'Copy', undefined, 'Ctrl+C')}><FluentIcon name="copy" size={14} /> {lang === 'vi' ? 'Chép' : 'Copy'}</button>
+                  </div>
+                  <button className="cusc-btn large" onClick={() => onCommand('formatPainter')} {...tip('Format Painter', lang === 'vi' ? 'Sao chép định dạng ô' : 'Copy formatting from selected cell')}>
+                    <FluentIcon name="paintbrush" size={18} />
+                    <span>Format Paint</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.clipboard')}</div>
+              </div>
+
               {/* Font & Color */}
               <div className="cusc-ribbon-group">
                 <div className="cusc-ribbon-rows">

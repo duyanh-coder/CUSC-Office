@@ -1278,6 +1278,8 @@ html, body, #root {
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 12.5px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .cusc-excel-table th {
@@ -1290,6 +1292,8 @@ html, body, #root {
   position: sticky;
   top: 0;
   z-index: 2;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .cusc-excel-table th.row-hdr {
@@ -1353,6 +1357,44 @@ html, body, #root {
   font-family: inherit;
   font-size: inherit;
   background: #ffffff;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cusc-context-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 210px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  padding: 4px 0;
+  font-size: 12.5px;
+}
+
+.cusc-context-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: #1f2937;
+}
+
+.cusc-context-item:hover {
+  background: #eef6f1;
+  color: #107c41;
+}
+
+.cusc-context-sep {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 4px 0;
 }
 
 .cusc-excel-table.no-gridlines td {
