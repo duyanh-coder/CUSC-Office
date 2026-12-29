@@ -290,6 +290,43 @@ namespace CuscOfficeDesktop
                                 }
                             }
                         }
+                        else if (action == "getPrinters")
+                        {
+                            var list = new List<string>();
+                            foreach (string p in System.Drawing.Printing.PrinterSettings.InstalledPrinters)
+                                list.Add(p);
+                            string defPrinter = "";
+                            try { defPrinter = new System.Drawing.Printing.PrinterSettings().PrinterName; } catch { }
+                            webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, printers = list, defaultPrinter = defPrinter }));
+                        }
+                        else if (action == "printWithSettings")
+                        {
+                            var ps = webView.CoreWebView2.Environment.CreatePrintSettings();
+                            string printerName = msg.ContainsKey("printerName") ? Convert.ToString(msg["printerName"]) : "";
+                            if (!string.IsNullOrEmpty(printerName)) ps.PrinterName = printerName;
+                            string orientation = msg.ContainsKey("orientation") ? Convert.ToString(msg["orientation"]) : "portrait";
+                            ps.Orientation = orientation == "landscape"
+                                ? CoreWebView2PrintOrientation.Landscape
+                                : CoreWebView2PrintOrientation.Portrait;
+                            string paper = msg.ContainsKey("paperSize") ? Convert.ToString(msg["paperSize"]) : "A4";
+                            if (paper == "Letter") { ps.PageWidth = 8.5; ps.PageHeight = 11.0; }
+                            else if (paper == "Legal") { ps.PageWidth = 8.5; ps.PageHeight = 14.0; }
+                            else if (paper == "A3") { ps.PageWidth = 11.69; ps.PageHeight = 16.54; }
+                            else { ps.PageWidth = 8.27; ps.PageHeight = 11.69; }
+                            if (msg.ContainsKey("marginTop")) ps.MarginTop = Convert.ToDouble(msg["marginTop"]) / 25.4;
+                            if (msg.ContainsKey("marginBottom")) ps.MarginBottom = Convert.ToDouble(msg["marginBottom"]) / 25.4;
+                            if (msg.ContainsKey("marginLeft")) ps.MarginLeft = Convert.ToDouble(msg["marginLeft"]) / 25.4;
+                            if (msg.ContainsKey("marginRight")) ps.MarginRight = Convert.ToDouble(msg["marginRight"]) / 25.4;
+                            if (msg.ContainsKey("scaleFactor")) ps.ScaleFactor = Convert.ToDouble(msg["scaleFactor"]);
+                            ps.ShouldPrintBackgrounds = true;
+                            string hdr = msg.ContainsKey("headerText") ? Convert.ToString(msg["headerText"]) : "";
+                            string ftr = msg.ContainsKey("footerText") ? Convert.ToString(msg["footerText"]) : "";
+                            ps.ShouldPrintHeaderAndFooter = !string.IsNullOrEmpty(hdr) || !string.IsNullOrEmpty(ftr);
+                            if (!string.IsNullOrEmpty(hdr)) ps.HeaderTitle = hdr;
+                            if (!string.IsNullOrEmpty(ftr)) ps.FooterUri = ftr;
+                            var status = await webView.CoreWebView2.PrintAsync(ps);
+                            webView.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reqId, status = status.ToString() }));
+                        }
                         else if (action == "printSystem")
                         {
                             webView.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.System);

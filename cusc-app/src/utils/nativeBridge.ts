@@ -71,6 +71,30 @@ export async function nativePrintSystem(): Promise<void> {
   await requestNative('printSystem');
 }
 
+export async function nativeGetPrinters(): Promise<{ printers: string[]; defaultPrinter: string }> {
+  const res = await requestNative<{ printers?: string[]; defaultPrinter?: string }>('getPrinters');
+  return { printers: res.printers || [], defaultPrinter: res.defaultPrinter || '' };
+}
+
+export interface NativePrintSettingsPayload {
+  printerName?: string;
+  orientation: 'portrait' | 'landscape';
+  paperSize: 'A4' | 'A3' | 'Letter' | 'Legal';
+  marginTop: number;
+  marginBottom: number;
+  marginLeft: number;
+  marginRight: number;
+  scaleFactor: number;
+  headerText?: string;
+  footerText?: string;
+}
+
+export async function nativePrintWithSettings(settings: NativePrintSettingsPayload): Promise<string> {
+  const res = await requestNative<{ status?: string; error?: string }>('printWithSettings', settings as unknown as Record<string, unknown>);
+  if (res.error) throw new Error(res.error);
+  return res.status || 'Succeeded';
+}
+
 export function nativeWindowAction(action: 'minimize' | 'maximize' | 'close' | 'drag'): void {
   const wv = window.chrome?.webview;
   if (!wv) return;

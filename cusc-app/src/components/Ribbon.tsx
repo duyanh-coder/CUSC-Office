@@ -352,6 +352,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
           title: 'Sheets',
           items: [
             { id: 'add-sheet', label: lang === 'vi' ? 'Thêm Sheet' : 'New Sheet', icon: 'plus', command: 'addSheet', large: true, primary: true },
+            { id: 'dup-sheet', label: lang === 'vi' ? 'Nhân bản' : 'Duplicate', icon: 'copy', command: 'duplicateSheet', large: true },
             { id: 'del-sheet', label: lang === 'vi' ? 'Xóa Sheet' : 'Delete Sheet', icon: 'eraser', command: 'deleteSheet', large: true },
           ],
         },
@@ -363,8 +364,11 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
           ],
         },
         {
-          title: lang === 'vi' ? 'Biểu đồ' : 'Charts',
-          items: [{ id: 'add-chart', label: lang === 'vi' ? 'Biểu đồ cột' : 'Bar Chart', icon: 'table', command: 'insertChart', large: true }],
+          title: lang === 'vi' ? 'Biểu đồ & Ghi chú' : 'Charts & Notes',
+          items: [
+            { id: 'add-chart', label: lang === 'vi' ? 'Biểu đồ cột' : 'Bar Chart', icon: 'table', command: 'insertChart', large: true },
+            { id: 'ins-note', label: lang === 'vi' ? 'Ghi chú ô' : 'Cell Note', icon: 'comment', command: 'addNote', large: true },
+          ],
         },
       ],
     },
@@ -377,7 +381,10 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
           items: [
             { id: 'ex-port', label: lang === 'vi' ? 'Khổ Dọc' : 'Portrait', icon: 'page-break', command: 'setOrientation', value: 'portrait', large: true },
             { id: 'ex-land', label: lang === 'vi' ? 'Khổ Ngang' : 'Landscape', icon: 'columns', command: 'setOrientation', value: 'landscape', large: true },
+            { id: 'ex-set-pa', label: lang === 'vi' ? 'Đặt vùng in' : 'Set Print Area', icon: 'table', command: 'setPrintArea', large: true },
+            { id: 'ex-clr-pa', label: lang === 'vi' ? 'Xóa vùng in' : 'Clear Print Area', icon: 'eraser', command: 'clearPrintArea', large: true },
             { id: 'ex-grid', label: 'Gridlines', icon: 'table', command: 'toggleGridlines', large: true },
+            { id: 'ex-preview', label: lang === 'vi' ? 'Xem trước in' : 'Print Preview', icon: 'search', command: 'openPrintPreview', large: true, primary: true },
             { id: 'print', label: t('cmd.print'), icon: 'print', command: 'openPrintDialog', large: true },
             { id: 'pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
           ],
@@ -397,8 +404,11 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
             { id: 'f-min', label: 'MIN', icon: 'sum', command: 'insertFormula', value: '=MIN(D2:D3)', large: true },
             { id: 'f-max', label: 'MAX', icon: 'sum', command: 'insertFormula', value: '=MAX(D2:D3)', large: true },
             { id: 'f-cnt', label: 'COUNT', icon: 'sum', command: 'insertFormula', value: '=COUNT(D2:D3)', large: true },
+            { id: 'f-cnta', label: 'COUNTA', icon: 'sum', command: 'insertFormula', value: '=COUNTA(A2:A3)', large: true },
             { id: 'f-if', label: 'IF', icon: 'sum', command: 'insertFormula', value: '=IF(B2>5,"High","Low")', large: true },
             { id: 'f-rnd', label: 'ROUND', icon: 'sum', command: 'insertFormula', value: '=ROUND(D2,0)', large: true },
+            { id: 'f-abs', label: 'ABS', icon: 'sum', command: 'insertFormula', value: '=ABS(B2)', large: true },
+            { id: 'f-sqrt', label: 'SQRT', icon: 'sum', command: 'insertFormula', value: '=SQRT(B2)', large: true },
           ],
         },
         {
@@ -418,6 +428,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
           items: [
             { id: 'sort-a', label: 'Sort A→Z', icon: 'indent-inc', command: 'sortAsc', large: true },
             { id: 'sort-z', label: 'Sort Z→A', icon: 'indent-dec', command: 'sortDesc', large: true },
+            { id: 'dedup', label: lang === 'vi' ? 'Xóa trùng lặp' : 'Remove Dups', icon: 'eraser', command: 'removeDuplicates', large: true },
             { id: 'trim-ws', label: 'Trim Spaces', icon: 'paintbrush', command: 'trimWhitespace', large: true },
             { id: 'clear-cell', label: 'Clear Cell', icon: 'eraser', command: 'clearCell', large: true },
           ],
@@ -432,6 +443,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
           title: t('grp.comments'),
           items: [
             { id: 'ex-note', label: 'Cell Note', icon: 'comment', command: 'addNote', large: true },
+            { id: 'ex-clr-note', label: lang === 'vi' ? 'Xóa ghi chú' : 'Clear Note', icon: 'eraser', command: 'clearNote', large: true },
           ],
         },
       ],
@@ -446,6 +458,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
             { id: 'v-grid', label: 'Gridlines', icon: 'table', command: 'toggleGridlines', large: true },
             { id: 'v-fx', label: 'Formula Bar', icon: 'sum', command: 'toggleFormulaBar', large: true },
             { id: 'v-hdr', label: 'Headings', icon: 'columns', command: 'toggleHeadings', large: true },
+            { id: 'v-freeze', label: lang === 'vi' ? 'Cố định dòng 1' : 'Freeze Top Row', icon: 'table', command: 'toggleFreezeTopRow', large: true },
           ],
         },
         {
@@ -734,6 +747,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('align', 'center')} {...tip(t('cmd.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('align', 'right')} {...tip(t('cmd.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('toggleWrap')} {...tip('Wrap Text')}>Wrap</button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleBorder')} {...tip(lang === 'vi' ? 'Viền ô (Borders)' : 'All Borders')}>▦</button>
                   </div>
                 </div>
                 <div className="cusc-ribbon-group-title">{t('grp.font')} &amp; Align</div>
@@ -797,6 +811,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                   <button className="cusc-btn large primary" onClick={() => onCommand('saveXlsx')}>
                     <FluentIcon name="save" size={18} />
                     <span>Save .xlsx</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('openPrintPreview')} {...tip(lang === 'vi' ? 'Xem trước khi in' : 'Print Preview')}>
+                    <FluentIcon name="search" size={18} />
+                    <span>{lang === 'vi' ? 'Xem in' : 'Preview'}</span>
                   </button>
                   <button className="cusc-btn large" onClick={() => onCommand('openPrintDialog')}>
                     <FluentIcon name="print" size={18} />
@@ -1038,7 +1056,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
             <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('exportPdf'); }}>
               <span className="cusc-file-menu-left"><FluentIcon name="pdf" size={14} /> {lang === 'vi' ? 'Xuất PDF (Export as PDF)' : 'Export as PDF...'}</span>
             </button>
-            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand(module === 'word' ? 'openPrintDialog' : 'exportPdf'); }}>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand(module === 'word' || module === 'excel' ? 'openPrintDialog' : 'exportPdf'); }}>
               <span className="cusc-file-menu-left"><FluentIcon name="print" size={14} /> {lang === 'vi' ? 'In (Print...)' : 'Print...'}</span>
               <span className="cusc-file-menu-shortcut">Ctrl+P</span>
             </button>

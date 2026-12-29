@@ -103,6 +103,7 @@ export interface SheetCell {
   color?: string;
   numberFormat?: 'general' | 'number' | 'currency' | 'percent';
   wrap?: boolean;
+  border?: boolean;
   note?: string;
 }
 

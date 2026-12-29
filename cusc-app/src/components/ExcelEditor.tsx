@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Lang, SheetCell, SheetData } from '../types';
-import { isNativeDesktop, nativeExportPdf, nativeOpenFile, nativePrintSystem, nativeSaveFile } from '../utils/nativeBridge';
+import { isNativeDesktop, nativeExportPdf, nativeGetPrinters, nativeOpenFile, nativePrintSystem, nativePrintWithSettings, nativeSaveFile } from '../utils/nativeBridge';
 
 export interface ExcelEditorHandle {
   execCommand: (cmd: string, value?: string) => void;
@@ -348,6 +348,28 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const [showFxModal, setShowFxModal] = useState(false);
     const [fxSuggestIdx, setFxSuggestIdx] = useState(0);
     const [formulaFocused, setFormulaFocused] = useState(false);
+    const [formulaNavCell, setFormulaNavCell] = useState<string | null>(null);
+    const [formulaNavAnchor, setFormulaNavAnchor] = useState<string | null>(null);
+    const [freezeTopRow, setFreezeTopRow] = useState(false);
+    const [printArea, setPrintArea] = useState<string | null>(null);
+
+    // Print & Page Setup state
+    const [showPrintPreview, setShowPrintPreview] = useState(false);
+    const [printers, setPrinters] = useState<string[]>([]);
+    const [selectedPrinter, setSelectedPrinter] = useState<string>('');
+    const [paperSize, setPaperSize] = useState<'A4' | 'A3' | 'Letter' | 'Legal'>('A4');
+    const [marginPreset, setMarginPreset] = useState<'normal' | 'wide' | 'narrow' | 'custom'>('normal');
+    const [marginsMm, setMarginsMm] = useState({ top: 15, bottom: 15, left: 12, right: 12 });
+    const [printScale, setPrintScale] = useState(100);
+    const [printScope, setPrintScope] = useState<'active' | 'selection' | 'printArea' | 'workbook'>('active');
+    const [printPageMode, setPrintPageMode] = useState<'all' | 'range'>('all');
+    const [printPageFrom, setPrintPageFrom] = useState(1);
+    const [printPageTo, setPrintPageTo] = useState(1);
+    const [printGridlines, setPrintGridlines] = useState(true);
+    const [printHeadings, setPrintHeadings] = useState(false);
+    const [printHeaderText, setPrintHeaderText] = useState('&A');
+    const [printFooterText, setPrintFooterText] = useState('Page &P of &N');
+    const [previewPageIdx, setPreviewPageIdx] = useState(0);
 
     // Mouse drag selection & fill handle state
     const [isDraggingGrid, setIsDraggingGrid] = useState(false);
@@ -693,9 +715,96 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       openXlsxBuffer(await file.arrayBuffer());
     };
 
-    const printOrPdfExcel = (mode: 'print' | 'pdf') => {
+    const handlePrintPreviewOpen = async () => {
+      setPreviewPageIdx(0);
+      setShowPrintPreview(true);
+      if (isNativeDesktop()) {
+        try {
+          const res = await nativeGetPrinters();
+          setPrinters(res.printers);
+          if (!selectedPrinter && res.defaultPrinter) setSelectedPrinter(res.defaultPrinter);
+        } catch {
+          // ignore if unavailable
+        }
+      }
+    };
+
+    const resolveHeaderFooter = (tpl: string, pageNum: number, totalPages: number, sheetName: string) =>
+      tpl
+        .replace(/&P/gi, String(pageNum))
+        .replace(/&N/gi, String(totalPages))
+        .replace(/&A/gi, sheetName)
+        .replace(/&F/gi, docTitle)
+        .replace(/&D/gi, new Date().toLocaleDateString());
+
+    const buildPrintPagesData = () => {
+      const targetSheets = printScope === 'workbook' ? sheets : [activeSheet];
+      const pages: { sheetName: string; rows: number[]; cols: number[]; sheet: SheetData }[] = [];
+      const rowsPerPage = excelOrientation === 'landscape' ? 22 : 34;
+      const colsPerPage = excelOrientation === 'landscape' ? 10 : 7;
+
+      targetSheets.forEach((sh) => {
+        let minC = 0;
+        let maxC = 3;
+        let minR = 1;
+        let maxR = 10;
+
+        if (printScope === 'selection' && sh === activeSheet) {
+          const sP = parseRef(selectedCell);
+          const eP = parseRef(rangeEnd);
+          if (sP && eP) {
+            minC = Math.min(sP.col, eP.col);
+            maxC = Math.max(sP.col, eP.col);
+            minR = Math.min(sP.row, eP.row);
+            maxR = Math.max(sP.row, eP.row);
+          }
+        } else if (printScope === 'printArea' && printArea && sh === activeSheet) {
+          const [a, b] = printArea.split(':');
+          const sP = parseRef(a);
+          const eP = parseRef(b || a);
+          if (sP && eP) {
+            minC = Math.min(sP.col, eP.col);
+            maxC = Math.max(sP.col, eP.col);
+            minR = Math.min(sP.row, eP.row);
+            maxR = Math.max(sP.row, eP.row);
+          }
+        } else {
+          Object.keys(sh.cells).forEach((k) => {
+            if (!sh.cells[k]?.raw) return;
+            const p = parseRef(k);
+            if (p) {
+              maxR = Math.max(maxR, p.row);
+              maxC = Math.max(maxC, p.col);
+            }
+          });
+        }
+
+        const allCols = Array.from({ length: maxC - minC + 1 }, (_, i) => minC + i);
+        const allRows = Array.from({ length: maxR - minR + 1 }, (_, i) => minR + i);
+        const scaledRowsPerPage = Math.max(5, Math.floor((rowsPerPage * 100) / printScale));
+        const scaledColsPerPage = Math.max(3, Math.floor((colsPerPage * 100) / printScale));
+
+        for (let rStart = 0; rStart < allRows.length; rStart += scaledRowsPerPage) {
+          const rowSlice = allRows.slice(rStart, rStart + scaledRowsPerPage);
+          for (let cStart = 0; cStart < allCols.length; cStart += scaledColsPerPage) {
+            const colSlice = allCols.slice(cStart, cStart + scaledColsPerPage);
+            pages.push({ sheetName: sh.name, rows: rowSlice, cols: colSlice, sheet: sh });
+          }
+        }
+      });
+      return pages;
+    };
+
+    const executePrintOrPdf = async (mode: 'print' | 'pdf', useSystemDialog = false) => {
+      const pages = buildPrintPagesData();
+      const filteredPages =
+        printPageMode === 'range'
+          ? pages.filter((_, idx) => idx + 1 >= printPageFrom && idx + 1 <= printPageTo)
+          : pages;
+      const finalPages = filteredPages.length > 0 ? filteredPages : pages;
+
       const styleEl = document.createElement('style');
-      styleEl.textContent = `@page { size: A4 ${excelOrientation}; margin: 12mm; }`;
+      styleEl.textContent = `@page { size: ${paperSize} ${excelOrientation}; margin: ${marginsMm.top}mm ${marginsMm.right}mm ${marginsMm.bottom}mm ${marginsMm.left}mm; }`;
       document.head.appendChild(styleEl);
 
       let printRoot = document.getElementById('cusc-print-root');
@@ -705,40 +814,77 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         document.body.appendChild(printRoot);
       }
 
-      // Determine used bounds
-      let maxR = 10;
-      let maxC = 6;
-      Object.keys(activeSheet.cells).forEach((k) => {
-        if (!activeSheet.cells[k]?.raw) return;
-        const p = parseRef(k);
-        if (p) {
-          maxR = Math.max(maxR, p.row);
-          maxC = Math.max(maxC, p.col + 1);
-        }
-      });
+      const pagesHtml = finalPages
+        .map((pg, idx) => {
+          const hdr = resolveHeaderFooter(printHeaderText, idx + 1, finalPages.length, pg.sheetName);
+          const ftr = resolveHeaderFooter(printFooterText, idx + 1, finalPages.length, pg.sheetName);
+          const hdrRow = printHeadings
+            ? `<tr><th></th>${pg.cols.map((c) => `<th>${COLS[c]}</th>`).join('')}</tr>`
+            : '';
+          const bodyRows = pg.rows
+            .map((r) => {
+              const rowHdr = printHeadings ? `<th>${r}</th>` : '';
+              const tds = pg.cols
+                .map((c) => {
+                  const k = cellKey(COLS[c], r);
+                  const cell = pg.sheet.cells[k];
+                  const val = cell ? formatCellValue(evalFormula(cell.raw, pg.sheet.cells), cell.numberFormat) : '';
+                  const isNum = val !== '' && !val.startsWith('#') && !Number.isNaN(toNumber(val));
+                  const align = cell?.align || (isNum ? 'right' : 'left');
+                  const bdr = printGridlines || cell?.border ? '1px solid #cfcfcf' : '1px solid transparent';
+                  return `<td style="border:${bdr};font-weight:${cell?.bold ? 700 : 400};font-style:${cell?.italic ? 'italic' : 'normal'};text-align:${align};background:${cell?.bg || '#fff'};color:${cell?.color || '#111'};padding:3px 6px;">${val}</td>`;
+                })
+                .join('');
+              return `<tr>${rowHdr}${tds}</tr>`;
+            })
+            .join('');
+          return `<div class="cusc-print-page" style="page-break-after:${idx < finalPages.length - 1 ? 'always' : 'auto'};zoom:${printScale}%;">
+            ${hdr ? `<div style="font-size:11px;color:#555;text-align:center;margin-bottom:6px;">${hdr}</div>` : ''}
+            <table style="border-collapse:collapse;width:100%;font-size:12px;">${hdrRow}${bodyRows}</table>
+            ${ftr ? `<div style="font-size:11px;color:#555;text-align:center;margin-top:8px;">${ftr}</div>` : ''}
+          </div>`;
+        })
+        .join('');
 
-      const tableRows = Array.from({ length: maxR }, (_, rIdx) => {
-        const r = rIdx + 1;
-        const tds = Array.from({ length: maxC }, (__, cIdx) => {
-          const k = cellKey(COLS[cIdx], r);
-          const cell = activeSheet.cells[k];
-          const val = cell ? formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat) : '';
-          return `<td style="font-weight:${cell?.bold ? 700 : 400};text-align:${cell?.align || 'left'};background:${cell?.bg || '#fff'};color:${cell?.color || '#111'}">${val}</td>`;
-        }).join('');
-        return `<tr>${tds}</tr>`;
-      }).join('');
-
-      printRoot.innerHTML = `<div class="cusc-print-page"><h3>${docTitle} — ${activeSheet.name}</h3><table>${tableRows}</table></div>`;
+      printRoot.innerHTML = pagesHtml;
 
       if (mode === 'pdf' && isNativeDesktop()) {
-        void nativeExportPdf(`${docTitle.replace(/\.(xlsx|xls|csv)$/i, '')}.pdf`, excelOrientation).then(() => styleEl.remove());
+        await nativeExportPdf(`${docTitle.replace(/\.(xlsx|xls|csv)$/i, '')}.pdf`, excelOrientation);
+        styleEl.remove();
         return;
       }
       if (isNativeDesktop()) {
-        void nativePrintSystem().finally(() => setTimeout(() => styleEl.remove(), 1000));
+        try {
+          if (useSystemDialog || !selectedPrinter) {
+            await nativePrintSystem();
+          } else {
+            await nativePrintWithSettings({
+              printerName: selectedPrinter,
+              orientation: excelOrientation,
+              paperSize,
+              marginTop: marginsMm.top,
+              marginBottom: marginsMm.bottom,
+              marginLeft: marginsMm.left,
+              marginRight: marginsMm.right,
+              scaleFactor: printScale / 100,
+              headerText: resolveHeaderFooter(printHeaderText, 1, finalPages.length, activeSheet.name),
+              footerText: resolveHeaderFooter(printFooterText, 1, finalPages.length, activeSheet.name),
+            });
+          }
+        } finally {
+          setTimeout(() => styleEl.remove(), 1000);
+        }
       } else {
         window.print();
         setTimeout(() => styleEl.remove(), 500);
+      }
+    };
+
+    const printOrPdfExcel = (mode: 'print' | 'pdf') => {
+      if (mode === 'print') {
+        void handlePrintPreviewOpen();
+      } else {
+        void executePrintOrPdf('pdf');
       }
     };
 
@@ -813,7 +959,51 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         }
         if (cmd === 'saveXlsx') return void exportXlsx();
         if (cmd === 'exportPdf') return printOrPdfExcel('pdf');
-        if (cmd === 'openPrintDialog') return printOrPdfExcel('print');
+        if (cmd === 'openPrintDialog' || cmd === 'openPrintPreview') return void handlePrintPreviewOpen();
+        if (cmd === 'setPrintArea') {
+          const area = selectedCell === rangeEnd ? selectedCell : `${selectedCell}:${rangeEnd}`;
+          setPrintArea(area);
+          setPrintScope('printArea');
+          onStatsChange(`Print Area: ${area}`);
+          return;
+        }
+        if (cmd === 'clearPrintArea') {
+          setPrintArea(null);
+          setPrintScope('active');
+          return;
+        }
+        if (cmd === 'toggleBorder') return updateSelectionCells({ border: !currentCell.border });
+        if (cmd === 'toggleFreezeTopRow') return setFreezeTopRow((v) => !v);
+        if (cmd === 'clearNote') return updateSelectionCells({ note: undefined });
+        if (cmd === 'duplicateSheet') {
+          const copy: SheetData = { name: `${activeSheet.name} (2)`, cells: JSON.parse(JSON.stringify(activeSheet.cells)) };
+          commitSheets((prev) => [...prev, copy]);
+          setActiveSheetIdx(sheets.length);
+          return;
+        }
+        if (cmd === 'removeDuplicates') {
+          const p = parseRef(selectedCell);
+          if (!p) return;
+          const colChar = COLS[p.col];
+          const seen = new Set<string>();
+          commitSheets((prev) =>
+            prev.map((s, idx) => {
+              if (idx !== activeSheetIdx) return s;
+              const nextCells = { ...s.cells };
+              for (const r of ROWS) {
+                if (r === 1) continue;
+                const k = cellKey(colChar, r);
+                const val = evalFormula(s.cells[k]?.raw || '', s.cells).trim();
+                if (val !== '') {
+                  if (seen.has(val)) delete nextCells[k];
+                  else seen.add(val);
+                }
+              }
+              return { ...s, cells: nextCells };
+            })
+          );
+          return;
+        }
         if (cmd === 'openFile') {
           if (isNativeDesktop()) {
             void nativeOpenFile('Excel Files (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv').then((res) => {
@@ -1065,9 +1255,11 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
               value={currentCell.raw}
               placeholder={lang === 'vi' ? 'Nhập giá trị hoặc gõ = để xem gợi ý công thức (VD: =SUM(D2:D3))' : 'Enter value or type = for formula suggestions (e.g. =SUM(D2:D3))'}
               onFocus={() => setFormulaFocused(true)}
-              onBlur={() => setTimeout(() => setFormulaFocused(false), 180)}
+              onBlur={() => setTimeout(() => { setFormulaFocused(false); setFormulaNavCell(null); setFormulaNavAnchor(null); }, 180)}
               onChange={(e) => {
                 setFxSuggestIdx(0);
+                setFormulaNavCell(null);
+                setFormulaNavAnchor(null);
                 updateSingleCell(selectedCell, { raw: e.target.value });
               }}
               onKeyDown={(e) => {
@@ -1080,6 +1272,31 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     updateSingleCell(selectedCell, { raw: `=${picked.name}(` });
                     return;
                   }
+                }
+                if (
+                  currentCell.raw.startsWith('=') &&
+                  (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+                  (formulaNavCell !== null || /[=+\-*/,(^<>&]$/.test(currentCell.raw.trim()))
+                ) {
+                  e.preventDefault();
+                  const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+                  const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+                  const base = parseRef(formulaNavCell || selectedCell);
+                  if (!base) return;
+                  const nc = Math.max(0, Math.min(COLS.length - 1, base.col + dc));
+                  const nr = Math.max(1, Math.min(ROWS.length, base.row + dr));
+                  const nextKey = cellKey(COLS[nc], nr);
+                  if (e.shiftKey) {
+                    const anchor = formulaNavAnchor || formulaNavCell || selectedCell;
+                    setFormulaNavAnchor(anchor);
+                    setFormulaNavCell(nextKey);
+                    insertOrReplaceFormulaRef(anchor === nextKey ? nextKey : `${anchor}:${nextKey}`);
+                  } else {
+                    setFormulaNavAnchor(nextKey);
+                    setFormulaNavCell(nextKey);
+                    insertOrReplaceFormulaRef(nextKey);
+                  }
+                  scrollCellIntoView(nextKey);
                 }
               }}
             />
@@ -1137,19 +1354,24 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                         ? cell.raw
                         : formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat)
                       : '';
+                    const isNum = display !== '' && !display.startsWith('#') && !Number.isNaN(toNumber(display));
                     return (
                       <td
                         key={key}
                         data-cell={key}
+                        title={cell?.note || undefined}
                         className={`${selectedCell === key ? 'selected' : selectedSet.has(key) ? 'in-range' : ''} ${fillPreviewKeys.has(key) ? 'fill-preview' : ''} ${formulaRefSet.has(key) ? 'ref-highlight' : ''}`}
                         style={{
-                          position: 'relative',
+                          position: freezeTopRow && r === 1 ? 'sticky' : 'relative',
+                          top: freezeTopRow && r === 1 ? 24 : undefined,
+                          zIndex: freezeTopRow && r === 1 ? 2 : undefined,
                           fontWeight: cell?.bold ? 700 : 400,
                           fontStyle: cell?.italic ? 'italic' : 'normal',
                           textDecoration: cell?.underline ? 'underline' : 'none',
-                          textAlign: cell?.align || 'left',
-                          backgroundColor: cell?.bg || undefined,
+                          textAlign: cell?.align || (isNum ? 'right' : 'left'),
+                          backgroundColor: cell?.bg || (freezeTopRow && r === 1 ? '#f8fafc' : undefined),
                           color: cell?.color || undefined,
+                          border: cell?.border ? '1px solid #444' : undefined,
                           whiteSpace: cell?.wrap ? 'normal' : 'nowrap',
                         }}
                         onMouseDown={(e) => {
@@ -1202,28 +1424,67 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                             autoFocus
                             className="cusc-excel-inline-input"
                             value={editDraft}
-                            onChange={(e) => setEditDraft(e.target.value)}
+                            onChange={(e) => {
+                              setFormulaNavCell(null);
+                              setFormulaNavAnchor(null);
+                              setEditDraft(e.target.value);
+                            }}
                             onBlur={() => {
                               if (!formulaDragStart) {
                                 updateSingleCell(key, { raw: editDraft });
                                 setEditingCell(null);
+                                setFormulaNavCell(null);
+                                setFormulaNavAnchor(null);
                               }
                             }}
                             onKeyDown={(e) => {
+                              if (
+                                editDraft.startsWith('=') &&
+                                (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+                                !(fxQuery && fxQuery.length > 0 && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) &&
+                                (formulaNavCell !== null || /[=+\-*/,(^<>&]$/.test(editDraft.trim()))
+                              ) {
+                                e.preventDefault();
+                                const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+                                const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+                                const base = parseRef(formulaNavCell || selectedCell);
+                                if (!base) return;
+                                const nc = Math.max(0, Math.min(COLS.length - 1, base.col + dc));
+                                const nr = Math.max(1, Math.min(ROWS.length, base.row + dr));
+                                const nextKey = cellKey(COLS[nc], nr);
+                                if (e.shiftKey) {
+                                  const anchor = formulaNavAnchor || formulaNavCell || selectedCell;
+                                  setFormulaNavAnchor(anchor);
+                                  setFormulaNavCell(nextKey);
+                                  insertOrReplaceFormulaRef(anchor === nextKey ? nextKey : `${anchor}:${nextKey}`);
+                                } else {
+                                  setFormulaNavAnchor(nextKey);
+                                  setFormulaNavCell(nextKey);
+                                  insertOrReplaceFormulaRef(nextKey);
+                                }
+                                scrollCellIntoView(nextKey);
+                                return;
+                              }
                               if (e.key === 'Enter') {
                                 e.preventDefault();
                                 updateSingleCell(key, { raw: editDraft });
                                 setEditingCell(null);
+                                setFormulaNavCell(null);
+                                setFormulaNavAnchor(null);
                                 moveSelection(0, 1);
                                 wrapRef.current?.focus({ preventScroll: true });
                               } else if (e.key === 'Tab') {
                                 e.preventDefault();
                                 updateSingleCell(key, { raw: editDraft });
                                 setEditingCell(null);
+                                setFormulaNavCell(null);
+                                setFormulaNavAnchor(null);
                                 moveSelection(e.shiftKey ? -1 : 1, 0);
                                 wrapRef.current?.focus({ preventScroll: true });
                               } else if (e.key === 'Escape') {
                                 setEditingCell(null);
+                                setFormulaNavCell(null);
+                                setFormulaNavAnchor(null);
                                 wrapRef.current?.focus({ preventScroll: true });
                               }
                             }}
@@ -1278,6 +1539,252 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             +
           </button>
         </div>
+
+        {showPrintPreview && (() => {
+          const allPages = buildPrintPagesData();
+          const curIdx = Math.min(previewPageIdx, Math.max(0, allPages.length - 1));
+          const pg = allPages[curIdx];
+          const paperAspect =
+            paperSize === 'A3' ? (excelOrientation === 'landscape' ? '420/297' : '297/420')
+              : paperSize === 'Letter' ? (excelOrientation === 'landscape' ? '11/8.5' : '8.5/11')
+              : paperSize === 'Legal' ? (excelOrientation === 'landscape' ? '14/8.5' : '8.5/14')
+              : excelOrientation === 'landscape' ? '297/210' : '210/297';
+
+          return (
+            <div className="cusc-modal-backdrop" onClick={() => setShowPrintPreview(false)}>
+              <div
+                className="cusc-modal"
+                style={{ width: '92vw', maxWidth: 1080, height: '88vh', display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#107c41', color: '#fff' }}>
+                  <strong>{lang === 'vi' ? 'Xem trước khi in & Thiết lập trang (Print Preview)' : 'Print Preview & Page Setup'}</strong>
+                  <button className="cusc-btn compact" style={{ background: '#fff', color: '#111' }} onClick={() => setShowPrintPreview(false)}>✕</button>
+                </div>
+                <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+                  {/* Left Settings Panel */}
+                  <div style={{ width: 320, borderRight: '1px solid #e0e0e0', padding: 14, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
+                    <div>
+                      <div style={{ fontWeight: 600, marginBottom: 4 }}>{lang === 'vi' ? 'Máy in (Printer)' : 'Printer'}</div>
+                      <select className="cusc-select" style={{ width: '100%' }} value={selectedPrinter} onChange={(e) => setSelectedPrinter(e.target.value)}>
+                        {printers.length === 0 && <option value="">{lang === 'vi' ? 'Hộp thoại in Windows...' : 'System Print Dialog...'}</option>}
+                        {printers.map((p) => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                        {printers.length > 0 && <option value="">{lang === 'vi' ? '-- Chọn qua hộp thoại Windows --' : '-- System Print Dialog --'}</option>}
+                      </select>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Vùng in' : 'Print Area'}</div>
+                        <select className="cusc-select" style={{ width: '100%' }} value={printScope} onChange={(e) => setPrintScope(e.target.value as typeof printScope)}>
+                          <option value="active">{lang === 'vi' ? 'Sheet hiện tại' : 'Active Sheet'}</option>
+                          <option value="selection">{lang === 'vi' ? 'Vùng đang chọn' : 'Selection'}</option>
+                          <option value="printArea" disabled={!printArea}>{lang === 'vi' ? `Print Area (${printArea || '-'})` : `Print Area (${printArea || '-'})`}</option>
+                          <option value="workbook">{lang === 'vi' ? 'Toàn bộ Workbook' : 'Entire Workbook'}</option>
+                        </select>
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Trang in' : 'Pages'}</div>
+                        <select className="cusc-select" style={{ width: '100%' }} value={printPageMode} onChange={(e) => setPrintPageMode(e.target.value as 'all' | 'range')}>
+                          <option value="all">{lang === 'vi' ? `Tất cả (1-${allPages.length})` : `All (1-${allPages.length})`}</option>
+                          <option value="range">{lang === 'vi' ? 'Tùy chỉnh từ-đến' : 'Custom Range'}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {printPageMode === 'range' && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>{lang === 'vi' ? 'Từ:' : 'From:'}</span>
+                        <input type="number" min={1} max={allPages.length} value={printPageFrom} onChange={(e) => setPrintPageFrom(Math.max(1, Number(e.target.value)))} style={{ width: 56, padding: '3px 6px' }} />
+                        <span>{lang === 'vi' ? 'Đến:' : 'To:'}</span>
+                        <input type="number" min={1} max={allPages.length} value={printPageTo} onChange={(e) => setPrintPageTo(Math.max(1, Number(e.target.value)))} style={{ width: 56, padding: '3px 6px' }} />
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Hướng giấy' : 'Orientation'}</div>
+                        <select className="cusc-select" style={{ width: '100%' }} value={excelOrientation} onChange={(e) => setExcelOrientation(e.target.value as 'portrait' | 'landscape')}>
+                          <option value="portrait">{lang === 'vi' ? 'Dọc (Portrait)' : 'Portrait'}</option>
+                          <option value="landscape">{lang === 'vi' ? 'Ngang (Landscape)' : 'Landscape'}</option>
+                        </select>
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Khổ giấy' : 'Paper Size'}</div>
+                        <select className="cusc-select" style={{ width: '100%' }} value={paperSize} onChange={(e) => setPaperSize(e.target.value as typeof paperSize)}>
+                          <option value="A4">A4</option>
+                          <option value="A3">A3</option>
+                          <option value="Letter">Letter</option>
+                          <option value="Legal">Legal</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Lề giấy (Margins)' : 'Margins'}</div>
+                        <select
+                          className="cusc-select"
+                          style={{ width: '100%' }}
+                          value={marginPreset}
+                          onChange={(e) => {
+                            const v = e.target.value as typeof marginPreset;
+                            setMarginPreset(v);
+                            if (v === 'normal') setMarginsMm({ top: 15, bottom: 15, left: 12, right: 12 });
+                            else if (v === 'wide') setMarginsMm({ top: 25, bottom: 25, left: 25, right: 25 });
+                            else if (v === 'narrow') setMarginsMm({ top: 8, bottom: 8, left: 8, right: 8 });
+                          }}
+                        >
+                          <option value="normal">{lang === 'vi' ? 'Bình thường' : 'Normal'}</option>
+                          <option value="wide">{lang === 'vi' ? 'Rộng (Wide)' : 'Wide'}</option>
+                          <option value="narrow">{lang === 'vi' ? 'Hẹp (Narrow)' : 'Narrow'}</option>
+                          <option value="custom">{lang === 'vi' ? 'Tùy chỉnh (mm)' : 'Custom (mm)'}</option>
+                        </select>
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Tỷ lệ (Scale %)' : 'Scale (%)'}</div>
+                        <input type="number" min={50} max={150} step={5} value={printScale} onChange={(e) => setPrintScale(Math.max(50, Math.min(150, Number(e.target.value) || 100)))} style={{ width: '100%', padding: '4px 6px' }} />
+                      </div>
+                    </div>
+
+                    {marginPreset === 'custom' && (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                        <label>T:<input type="number" value={marginsMm.top} onChange={(e) => setMarginsMm((m) => ({ ...m, top: Number(e.target.value) }))} style={{ width: '100%' }} /></label>
+                        <label>B:<input type="number" value={marginsMm.bottom} onChange={(e) => setMarginsMm((m) => ({ ...m, bottom: Number(e.target.value) }))} style={{ width: '100%' }} /></label>
+                        <label>L:<input type="number" value={marginsMm.left} onChange={(e) => setMarginsMm((m) => ({ ...m, left: Number(e.target.value) }))} style={{ width: '100%' }} /></label>
+                        <label>R:<input type="number" value={marginsMm.right} onChange={(e) => setMarginsMm((m) => ({ ...m, right: Number(e.target.value) }))} style={{ width: '100%' }} /></label>
+                      </div>
+                    )}
+
+                    <div>
+                      <div style={{ fontWeight: 600, marginBottom: 3 }}>Header (&amp;A, &amp;F, &amp;D)</div>
+                      <input type="text" value={printHeaderText} onChange={(e) => setPrintHeaderText(e.target.value)} style={{ width: '100%', padding: '4px 6px' }} />
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 600, marginBottom: 3 }}>Footer (&amp;P = Page, &amp;N = Total)</div>
+                      <input type="text" value={printFooterText} onChange={(e) => setPrintFooterText(e.target.value)} style={{ width: '100%', padding: '4px 6px' }} />
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 12 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <input type="checkbox" checked={printGridlines} onChange={(e) => setPrintGridlines(e.target.checked)} />
+                        Gridlines
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <input type="checkbox" checked={printHeadings} onChange={(e) => setPrintHeadings(e.target.checked)} />
+                        Headings
+                      </label>
+                    </div>
+
+                    <div style={{ marginTop: 'auto', display: 'flex', gap: 8, paddingTop: 10 }}>
+                      <button
+                        className="cusc-btn primary"
+                        style={{ flex: 1, justifyContent: 'center', background: '#107c41', color: '#fff' }}
+                        onClick={() => {
+                          setShowPrintPreview(false);
+                          void executePrintOrPdf('print', !selectedPrinter);
+                        }}
+                      >
+                        🖨 {lang === 'vi' ? 'In ngay' : 'Print'}
+                      </button>
+                      <button
+                        className="cusc-btn"
+                        onClick={() => {
+                          setShowPrintPreview(false);
+                          void executePrintOrPdf('pdf');
+                        }}
+                      >
+                        PDF
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Right Live Preview Canvas */}
+                  <div style={{ flex: 1, background: '#e5e7eb', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 18, overflow: 'auto' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                      <button className="cusc-btn compact" disabled={curIdx <= 0} onClick={() => setPreviewPageIdx((i) => Math.max(0, i - 1))}>◀</button>
+                      <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+                        {lang === 'vi' ? `Trang ${curIdx + 1} / ${allPages.length}` : `Page ${curIdx + 1} of ${allPages.length}`} ({paperSize} · {excelOrientation})
+                      </span>
+                      <button className="cusc-btn compact" disabled={curIdx >= allPages.length - 1} onClick={() => setPreviewPageIdx((i) => Math.min(allPages.length - 1, i + 1))}>▶</button>
+                    </div>
+                    {pg && (
+                      <div
+                        style={{
+                          width: excelOrientation === 'landscape' ? 680 : 480,
+                          aspectRatio: paperAspect,
+                          background: '#ffffff',
+                          boxShadow: '0 4px 18px rgba(0,0,0,0.18)',
+                          padding: `${marginsMm.top * 1.4}px ${marginsMm.right * 1.4}px ${marginsMm.bottom * 1.4}px ${marginsMm.left * 1.4}px`,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div>
+                          {printHeaderText && (
+                            <div style={{ fontSize: 10, color: '#666', textAlign: 'center', marginBottom: 6 }}>
+                              {resolveHeaderFooter(printHeaderText, curIdx + 1, allPages.length, pg.sheetName)}
+                            </div>
+                          )}
+                          <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: Math.max(8, (11 * printScale) / 100) }}>
+                            {printHeadings && (
+                              <thead>
+                                <tr>
+                                  <th style={{ border: '1px solid #ccc', background: '#f5f5f5', padding: 2 }}></th>
+                                  {pg.cols.map((c) => (
+                                    <th key={c} style={{ border: '1px solid #ccc', background: '#f5f5f5', padding: 2 }}>{COLS[c]}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                            )}
+                            <tbody>
+                              {pg.rows.map((r) => (
+                                <tr key={r}>
+                                  {printHeadings && <th style={{ border: '1px solid #ccc', background: '#f5f5f5', padding: 2 }}>{r}</th>}
+                                  {pg.cols.map((c) => {
+                                    const k = cellKey(COLS[c], r);
+                                    const cell = pg.sheet.cells[k];
+                                    const val = cell ? formatCellValue(evalFormula(cell.raw, pg.sheet.cells), cell.numberFormat) : '';
+                                    const isNum = val !== '' && !val.startsWith('#') && !Number.isNaN(toNumber(val));
+                                    return (
+                                      <td
+                                        key={k}
+                                        style={{
+                                          border: printGridlines || cell?.border ? '1px solid #d4d4d4' : '1px solid transparent',
+                                          fontWeight: cell?.bold ? 700 : 400,
+                                          fontStyle: cell?.italic ? 'italic' : 'normal',
+                                          textAlign: cell?.align || (isNum ? 'right' : 'left'),
+                                          background: cell?.bg || '#fff',
+                                          color: cell?.color || '#111',
+                                          padding: '2px 4px',
+                                        }}
+                                      >
+                                        {val}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        {printFooterText && (
+                          <div style={{ fontSize: 10, color: '#666', textAlign: 'center', marginTop: 6 }}>
+                            {resolveHeaderFooter(printFooterText, curIdx + 1, allPages.length, pg.sheetName)}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {showFxModal && (
           <div className="cusc-modal-backdrop" onClick={() => setShowFxModal(false)}>
