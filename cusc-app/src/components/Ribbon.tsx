@@ -1142,7 +1142,13 @@ export const Ribbon: React.FC<RibbonProps> = ({
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 9840 }} onClick={() => setFileMenuOpen(false)} />
           <div ref={fileWrapRef} className="cusc-file-menu" style={{ left: fileMenuPos.x, top: fileMenuPos.y }}>
-            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('openNewWordTab'); }}>
+            <button
+              className="cusc-file-menu-item"
+              onClick={() => {
+                setFileMenuOpen(false);
+                onCommand(module === 'excel' ? 'openNewExcelTab' : module === 'powerpoint' ? 'openNewPptTab' : 'openNewWordTab');
+              }}
+            >
               <span className="cusc-file-menu-left"><FluentIcon name="plus" size={14} /> {lang === 'vi' ? 'Tạo mới (New)' : 'New'}</span>
               <span className="cusc-file-menu-shortcut">Ctrl+N</span>
             </button>

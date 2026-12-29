@@ -427,8 +427,27 @@ export const App: React.FC = () => {
             </button>
           </div>
         ))}
-        <button className="cusc-doctab-add" title={t('app.newDoc')} onClick={() => setShowNewTemplateModal(true)}>
-          <FluentIcon name="plus" size={13} /> {t('app.newDoc')}
+        <button
+          className="cusc-doctab-add"
+          title={
+            currentModule === 'excel'
+              ? lang === 'vi' ? 'Bảng tính mới (.xlsx)' : 'New Spreadsheet (.xlsx)'
+              : currentModule === 'powerpoint'
+                ? lang === 'vi' ? 'Trình chiếu mới (.pptx)' : 'New Presentation (.pptx)'
+                : t('app.newDoc')
+          }
+          onClick={() => {
+            if (currentModule === 'excel') createDocTab('excel');
+            else if (currentModule === 'powerpoint') createDocTab('powerpoint');
+            else setShowNewTemplateModal(true);
+          }}
+        >
+          <FluentIcon name="plus" size={13} />{' '}
+          {currentModule === 'excel'
+            ? lang === 'vi' ? 'Bảng tính mới' : 'New XLS'
+            : currentModule === 'powerpoint'
+              ? lang === 'vi' ? 'Slide mới' : 'New PPT'
+              : t('app.newDoc')}
         </button>
       </div>
 
