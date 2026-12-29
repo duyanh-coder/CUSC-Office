@@ -340,21 +340,93 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
   return base;
 }
 
-function buildExcelTabs(t: (k: string) => string): RibbonTab[] {
+function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
   return [
     { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
+    { id: 'home', label: t('tab.home'), groups: [] },
     {
-      id: 'home',
-      label: t('tab.home'),
+      id: 'insert',
+      label: t('tab.insert'),
       groups: [
-        { title: t('grp.font'), items: [{ id: 'bold', label: t('cmd.bold'), icon: 'bold', command: 'toggleBold', large: true }, { id: 'italic', label: t('cmd.italic'), icon: 'italic', command: 'toggleItalic', large: true }] },
-        { title: t('grp.paragraph'), items: [{ id: 'left', label: 'Left', icon: 'align-left', command: 'align', value: 'left', large: true }, { id: 'center', label: 'Center', icon: 'align-center', command: 'align', value: 'center', large: true }, { id: 'right', label: 'Right', icon: 'align-right', command: 'align', value: 'right', large: true }] },
-        { title: t('grp.editing'), items: [{ id: 'autosum', label: 'AutoSum', icon: 'sum', command: 'autoSum', large: true }] },
-        { title: t('grp.export'), items: [{ id: 'open-xlsx', label: 'Open .xlsx', icon: 'open', command: 'openFile', large: true }, { id: 'save-xlsx', label: 'Save .xlsx', icon: 'save', command: 'saveXlsx', large: true, primary: true }, { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true }] },
+        {
+          title: 'Sheets',
+          items: [
+            { id: 'add-sheet', label: lang === 'vi' ? 'Thêm Sheet' : 'New Sheet', icon: 'plus', command: 'addSheet', large: true, primary: true },
+            { id: 'del-sheet', label: lang === 'vi' ? 'Xóa Sheet' : 'Delete Sheet', icon: 'eraser', command: 'deleteSheet', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Biểu đồ' : 'Charts',
+          items: [{ id: 'add-chart', label: lang === 'vi' ? 'Biểu đồ cột' : 'Bar Chart', icon: 'table', command: 'insertChart', large: true }],
+        },
       ],
     },
-    { id: 'insert', label: t('tab.insert'), groups: [{ title: 'Sheets', items: [{ id: 'add-sheet', label: 'New Sheet', icon: 'plus', command: 'addSheet', large: true }] }] },
-    { id: 'formulas', label: t('tab.formulas'), groups: [{ title: 'Functions', items: [{ id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(A1:A5)', large: true }] }] },
+    {
+      id: 'page_layout',
+      label: t('tab.page_layout'),
+      groups: [
+        {
+          title: t('grp.pageSetup'),
+          items: [
+            { id: 'print', label: t('cmd.print'), icon: 'print', command: 'openPrintDialog', large: true },
+            { id: 'pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'formulas',
+      label: t('tab.formulas'),
+      groups: [
+        {
+          title: 'Function Library',
+          items: [
+            { id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(D2:D3)', large: true, primary: true },
+            { id: 'f-avg', label: 'AVERAGE', icon: 'sum', command: 'insertFormula', value: '=AVERAGE(D2:D3)', large: true },
+            { id: 'f-min', label: 'MIN', icon: 'sum', command: 'insertFormula', value: '=MIN(D2:D3)', large: true },
+            { id: 'f-max', label: 'MAX', icon: 'sum', command: 'insertFormula', value: '=MAX(D2:D3)', large: true },
+            { id: 'f-cnt', label: 'COUNT', icon: 'sum', command: 'insertFormula', value: '=COUNT(D2:D3)', large: true },
+            { id: 'f-if', label: 'IF', icon: 'sum', command: 'insertFormula', value: '=IF(B2>5,"High","Low")', large: true },
+            { id: 'f-rnd', label: 'ROUND', icon: 'sum', command: 'insertFormula', value: '=ROUND(D2,0)', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'data',
+      label: t('tab.data'),
+      groups: [
+        {
+          title: lang === 'vi' ? 'Sắp xếp & Lọc' : 'Sort & Clean',
+          items: [
+            { id: 'sort-a', label: 'Sort A→Z', icon: 'indent-inc', command: 'sortAsc', large: true },
+            { id: 'sort-z', label: 'Sort Z→A', icon: 'indent-dec', command: 'sortDesc', large: true },
+            { id: 'clear-cell', label: 'Clear Cell', icon: 'eraser', command: 'clearCell', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'view',
+      label: t('tab.view'),
+      groups: [
+        {
+          title: t('grp.show'),
+          items: [
+            { id: 'v-grid', label: 'Gridlines', icon: 'table', command: 'toggleGridlines', large: true },
+            { id: 'v-fx', label: 'Formula Bar', icon: 'sum', command: 'toggleFormulaBar', large: true },
+          ],
+        },
+        {
+          title: t('grp.zoom'),
+          items: [
+            { id: 'z75', label: '75%', icon: 'search', command: 'zoom', value: '75', large: true },
+            { id: 'z100', label: '100%', icon: 'search', command: 'zoom', value: '100', large: true },
+            { id: 'z125', label: '125%', icon: 'search', command: 'zoom', value: '125', large: true },
+          ],
+        },
+      ],
+    },
   ];
 }
 
@@ -389,7 +461,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const [fileMenuPos, setFileMenuPos] = useState({ x: 8, y: 104 });
   const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
-  const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t) : buildPptTabs(t);
+  const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t, lang) : buildPptTabs(t);
   const accent = module === 'word' ? '#185abd' : module === 'excel' ? '#107c41' : '#c43e1c';
   const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs.find((tab) => tab.id === 'home') || tabs[1];
 
@@ -597,6 +669,101 @@ export const Ribbon: React.FC<RibbonProps> = ({
                   </button>
                 </div>
                 <div className="cusc-ribbon-group-title">{t('grp.editing')}</div>
+              </div>
+            </div>
+          ) : module === 'excel' && currentTab.id === 'home' ? (
+            <div className="cusc-ribbon-body">
+              {/* Font & Color */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-rows">
+                  <div className="cusc-ribbon-row">
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleBold')} {...tip(t('cmd.bold'), t('tip.bold'), 'Ctrl+B')}><FluentIcon name="bold" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleItalic')} {...tip(t('cmd.italic'), t('tip.italic'), 'Ctrl+I')}><FluentIcon name="italic" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleUnderline')} {...tip(t('cmd.underline'), t('tip.underline'), 'Ctrl+U')}><FluentIcon name="underline" size={16} /></button>
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color'}
+                      lang={lang}
+                      defaultColor="#1f1f1f"
+                      resetValue="#1f1f1f"
+                      icon={<span style={{ fontWeight: 700, fontSize: 13 }}>A</span>}
+                      onSelectColor={(c) => onCommand('foreColor', c)}
+                    />
+                    <ColorPickerButton
+                      title={lang === 'vi' ? 'Màu nền ô (Fill Color)' : 'Fill Color'}
+                      lang={lang}
+                      defaultColor="#e6f4ec"
+                      resetValue="transparent"
+                      icon={<span style={{ fontSize: 13 }}>🎨</span>}
+                      onSelectColor={(c) => onCommand('cellBg', c)}
+                    />
+                  </div>
+                  <div className="cusc-ribbon-row">
+                    <button className="cusc-btn compact" onClick={() => onCommand('align', 'left')} {...tip(t('cmd.alignLeft'))}><FluentIcon name="align-left" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('align', 'center')} {...tip(t('cmd.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('align', 'right')} {...tip(t('cmd.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
+                    <button className="cusc-btn compact" onClick={() => onCommand('toggleWrap')} {...tip('Wrap Text')}>Wrap</button>
+                  </div>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.font')} &amp; Align</div>
+              </div>
+
+              {/* Number Format */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <select className="cusc-select" defaultValue="general" onChange={(e) => onCommand('numberFormat', e.target.value)}>
+                    <option value="general">General</option>
+                    <option value="number">Number (1,234.00)</option>
+                    <option value="currency">Currency (₫)</option>
+                    <option value="percent">Percent (%)</option>
+                  </select>
+                </div>
+                <div className="cusc-ribbon-group-title">Number</div>
+              </div>
+
+              {/* Cells & Editing */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <button className="cusc-btn large" onClick={() => onCommand('insertRow')} {...tip('Insert Row')}>
+                    <FluentIcon name="plus" size={18} />
+                    <span>+ Row</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('deleteRow')} {...tip('Delete Row')}>
+                    <FluentIcon name="eraser" size={18} />
+                    <span>- Row</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('autoSum')} {...tip('AutoSum')}>
+                    <FluentIcon name="sum" size={18} />
+                    <span>AutoSum</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('sortAsc')} {...tip('Sort A→Z')}>
+                    <FluentIcon name="indent-inc" size={18} />
+                    <span>Sort A→Z</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">Cells &amp; Editing</div>
+              </div>
+
+              {/* File & Export */}
+              <div className="cusc-ribbon-group">
+                <div className="cusc-ribbon-row">
+                  <button className="cusc-btn large" onClick={() => onCommand('openFile')}>
+                    <FluentIcon name="open" size={18} />
+                    <span>Open .xlsx</span>
+                  </button>
+                  <button className="cusc-btn large primary" onClick={() => onCommand('saveXlsx')}>
+                    <FluentIcon name="save" size={18} />
+                    <span>Save .xlsx</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('openPrintDialog')}>
+                    <FluentIcon name="print" size={18} />
+                    <span>{t('cmd.print')}</span>
+                  </button>
+                  <button className="cusc-btn large" onClick={() => onCommand('exportPdf')}>
+                    <FluentIcon name="pdf" size={18} />
+                    <span>{t('cmd.exportPdf')}</span>
+                  </button>
+                </div>
+                <div className="cusc-ribbon-group-title">{t('grp.export')}</div>
               </div>
             </div>
           ) : module === 'word' && currentTab.id === 'format' ? (

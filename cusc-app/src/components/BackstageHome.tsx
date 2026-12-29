@@ -54,7 +54,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
           </div>
 
           <div className="cusc-home-card" onClick={() => onCreateDoc('excel')}>
-            <span className="cusc-phase-badge next">{t('home.phase2')}</span>
+            <span className="cusc-phase-badge ready">{lang === 'vi' ? 'Giai đoạn 2 · Hoàn thiện' : 'Phase 2 · Complete'}</span>
             <ExcelBadgeIcon size={36} />
             <div style={{ fontWeight: 700, fontSize: 16 }}>CUSC-Excel</div>
             <div style={{ fontSize: 12.5, color: '#666' }}>{t('home.excelDesc')}</div>

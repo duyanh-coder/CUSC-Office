@@ -1,19 +1,24 @@
-import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { SheetCell, SheetData } from '../types';
+import { Lang, SheetCell, SheetData } from '../types';
+import { isNativeDesktop, nativeExportPdf, nativeOpenFile, nativePrintSystem, nativeSaveFile } from '../utils/nativeBridge';
 
 export interface ExcelEditorHandle {
   execCommand: (cmd: string, value?: string) => void;
   openXlsxFile: (file: File) => Promise<void>;
+  openXlsxBuffer: (buf: ArrayBuffer) => void;
 }
 
 interface ExcelEditorProps {
   docTitle: string;
+  lang: Lang;
   onStatsChange: (stats: string) => void;
+  onDirty?: () => void;
+  onSaved?: () => void;
 }
 
-const COLS = Array.from({ length: 14 }, (_, i) => String.fromCharCode(65 + i)); // A..N
-const ROWS = Array.from({ length: 30 }, (_, i) => i + 1);
+const COLS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)); // A..Z
+const ROWS = Array.from({ length: 60 }, (_, i) => i + 1);
 
 function cellKey(col: string, row: number) {
   return `${col}${row}`;
@@ -25,40 +30,93 @@ function parseRef(ref: string): { col: number; row: number } | null {
   return { col: m[1].charCodeAt(0) - 65, row: Number(m[2]) };
 }
 
-function evalFormula(raw: string, cells: Record<string, SheetCell>, depth = 0): string {
-  if (!raw.startsWith('=') || depth > 8) return raw;
-  const expr = raw.slice(1).trim().toUpperCase();
-
-  const rangeMatch = /^(SUM|AVERAGE|MIN|MAX|COUNT)\(([A-Z]+\d+):([A-Z]+\d+)\)$/.exec(expr);
-  if (rangeMatch) {
-    const [, fn, startRef, endRef] = rangeMatch;
-    const s = parseRef(startRef);
-    const e = parseRef(endRef);
-    if (!s || !e) return '#REF!';
-    const nums: number[] = [];
-    for (let c = Math.min(s.col, e.col); c <= Math.max(s.col, e.col); c++) {
-      for (let r = Math.min(s.row, e.row); r <= Math.max(s.row, e.row); r++) {
-        const k = `${String.fromCharCode(65 + c)}${r}`;
-        const val = Number(evalFormula(cells[k]?.raw || '', cells, depth + 1));
-        if (!Number.isNaN(val) && cells[k]?.raw !== '') nums.push(val);
-      }
+function expandRange(startRef: string, endRef: string): string[] {
+  const s = parseRef(startRef);
+  const e = parseRef(endRef);
+  if (!s || !e) return [];
+  const keys: string[] = [];
+  for (let c = Math.min(s.col, e.col); c <= Math.max(s.col, e.col); c++) {
+    for (let r = Math.min(s.row, e.row); r <= Math.max(s.row, e.row); r++) {
+      keys.push(`${String.fromCharCode(65 + c)}${r}`);
     }
+  }
+  return keys;
+}
+
+function evalFormula(raw: string, cells: Record<string, SheetCell>, depth = 0): string {
+  if (!raw.startsWith('=') || depth > 10) return raw;
+  const expr = raw.slice(1).trim();
+  const upper = expr.toUpperCase();
+
+  // Range functions: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA
+  const rangeMatch = /^(SUM|AVERAGE|AVG|MIN|MAX|COUNT|COUNTA)\(([A-Z]+\d+):([A-Z]+\d+)\)$/.exec(upper);
+  if (rangeMatch) {
+    const [, fn, sRef, eRef] = rangeMatch;
+    const keys = expandRange(sRef, eRef);
+    const nums: number[] = [];
+    let nonEmpty = 0;
+    for (const k of keys) {
+      const r = cells[k]?.raw || '';
+      if (r !== '') nonEmpty++;
+      const v = Number(evalFormula(r, cells, depth + 1));
+      if (!Number.isNaN(v) && r !== '') nums.push(v);
+    }
+    if (fn === 'COUNTA') return String(nonEmpty);
     if (fn === 'COUNT') return String(nums.length);
     if (nums.length === 0) return '0';
     if (fn === 'SUM') return String(nums.reduce((a, b) => a + b, 0));
-    if (fn === 'AVERAGE') return String((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2));
+    if (fn === 'AVERAGE' || fn === 'AVG') return String(Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2)));
     if (fn === 'MIN') return String(Math.min(...nums));
     if (fn === 'MAX') return String(Math.max(...nums));
   }
 
+  // Math single/two arg functions: ROUND(x, n), ABS(x), SQRT(x), POWER(a, b)
+  const mathMatch = /^(ROUND|ABS|SQRT|POWER)\((.+)\)$/.exec(upper);
+  if (mathMatch) {
+    const [, fn, inner] = mathMatch;
+    const parts = inner.split(',').map((p) => Number(evalFormula('=' + p.trim(), cells, depth + 1)));
+    if (fn === 'ABS' && !Number.isNaN(parts[0])) return String(Math.abs(parts[0]));
+    if (fn === 'SQRT' && !Number.isNaN(parts[0])) return String(Number(Math.sqrt(parts[0]).toFixed(4)));
+    if (fn === 'ROUND' && !Number.isNaN(parts[0])) return String(parts[0].toFixed(Math.max(0, parts[1] || 0)));
+    if (fn === 'POWER' && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) return String(Math.pow(parts[0], parts[1]));
+  }
+
+  // Text functions: UPPER(A1), LOWER(A1), LEN(A1)
+  const txtMatch = /^(UPPER|LOWER|LEN)\(([A-Z]+\d+)\)$/.exec(upper);
+  if (txtMatch) {
+    const [, fn, ref] = txtMatch;
+    const val = evalFormula(cells[ref]?.raw || '', cells, depth + 1);
+    if (fn === 'UPPER') return val.toUpperCase();
+    if (fn === 'LOWER') return val.toLowerCase();
+    if (fn === 'LEN') return String(val.length);
+  }
+
+  // IF(A1>10, "Yes", "No")
+  const ifMatch = /^IF\(([^,]+),([^,]+),([^)]+)\)$/i.exec(expr);
+  if (ifMatch) {
+    const condRaw = ifMatch[1].trim();
+    const condResolved = condRaw.replace(/[A-Z]+\d+/gi, (ref) => {
+      const v = evalFormula(cells[ref.toUpperCase()]?.raw || '0', cells, depth + 1);
+      return Number.isNaN(Number(v)) ? `"${v}"` : v;
+    });
+    try {
+      const ok = Function(`"use strict"; return (${condResolved.replace(/(?<![<>!])=(?!=)/g, '===')})`)();
+      const chosen = (ok ? ifMatch[2] : ifMatch[3]).trim().replace(/^["']|["']$/g, '');
+      return chosen;
+    } catch {
+      return '#VALUE!';
+    }
+  }
+
+  // Arithmetic expression with cell references
   try {
-    const replaced = expr.replace(/[A-Z]+\d+/g, (ref) => {
+    const replaced = upper.replace(/[A-Z]+\d+/g, (ref) => {
       const v = Number(evalFormula(cells[ref]?.raw || '0', cells, depth + 1));
       return Number.isNaN(v) ? '0' : String(v);
     });
     if (/^[0-9+\-*/().\s]+$/.test(replaced)) {
       const res = Function(`"use strict"; return (${replaced})`)();
-      return String(res);
+      return Number.isFinite(res) ? String(res) : '#DIV/0!';
     }
   } catch {
     return '#ERR!';
@@ -66,195 +124,585 @@ function evalFormula(raw: string, cells: Record<string, SheetCell>, depth = 0): 
   return '#FORMULA';
 }
 
-export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>(({ docTitle, onStatsChange }, ref) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [sheets, setSheets] = useState<SheetData[]>([
-    {
-      name: 'Sheet1',
-      cells: {
-        A1: { raw: 'Hạng mục', bold: true },
-        B1: { raw: 'Số lượng', bold: true, align: 'right' },
-        C1: { raw: 'Đơn giá', bold: true, align: 'right' },
-        D1: { raw: 'Thành tiền', bold: true, align: 'right' },
-        A2: { raw: 'License CUSC-OFFICE' },
-        B2: { raw: '10', align: 'right' },
-        C2: { raw: '150000', align: 'right' },
-        D2: { raw: '=B2*C2', align: 'right' },
-        A3: { raw: 'Triển khai Windows' },
-        B3: { raw: '5', align: 'right' },
-        C3: { raw: '200000', align: 'right' },
-        D3: { raw: '=B3*C3', align: 'right' },
-        A4: { raw: 'Tổng cộng', bold: true },
-        D4: { raw: '=SUM(D2:D3)', bold: true, align: 'right' },
+function formatCellValue(val: string, fmt?: SheetCell['numberFormat']): string {
+  if (!fmt || fmt === 'general' || val === '' || val.startsWith('#')) return val;
+  const num = Number(val);
+  if (Number.isNaN(num)) return val;
+  if (fmt === 'number') return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (fmt === 'currency') return num.toLocaleString('vi-VN') + ' ₫';
+  if (fmt === 'percent') return (num * 100).toFixed(1) + '%';
+  return val;
+}
+
+export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>(
+  ({ docTitle, lang, onStatsChange, onDirty, onSaved }, ref) => {
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const gridWrapRef = useRef<HTMLDivElement>(null);
+
+    const [sheets, setSheets] = useState<SheetData[]>([
+      {
+        name: 'Sheet1',
+        cells: {
+          A1: { raw: 'Hạng mục', bold: true, bg: '#e6f4ec' },
+          B1: { raw: 'Số lượng', bold: true, align: 'right', bg: '#e6f4ec' },
+          C1: { raw: 'Đơn giá', bold: true, align: 'right', bg: '#e6f4ec' },
+          D1: { raw: 'Thành tiền', bold: true, align: 'right', bg: '#e6f4ec' },
+          A2: { raw: 'CUSC-Word' },
+          B2: { raw: '10', align: 'right' },
+          C2: { raw: '150000', align: 'right', numberFormat: 'currency' },
+          D2: { raw: '=B2*C2', align: 'right', numberFormat: 'currency' },
+          A3: { raw: 'CUSC-Excel' },
+          B3: { raw: '5', align: 'right' },
+          C3: { raw: '200000', align: 'right', numberFormat: 'currency' },
+          D3: { raw: '=B3*C3', align: 'right', numberFormat: 'currency' },
+          A4: { raw: 'Tổng cộng', bold: true, bg: '#f5f5f5' },
+          D4: { raw: '=SUM(D2:D3)', bold: true, align: 'right', numberFormat: 'currency', bg: '#f5f5f5' },
+        },
       },
-    },
-  ]);
-  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
-  const [selectedCell, setSelectedCell] = useState('A1');
+    ]);
+    const [activeSheetIdx, setActiveSheetIdx] = useState(0);
+    const [selectedCell, setSelectedCell] = useState('A1');
+    const [rangeEnd, setRangeEnd] = useState('A1');
+    const [editingCell, setEditingCell] = useState<string | null>(null);
+    const [editDraft, setEditDraft] = useState('');
+    const [showGridlines, setShowGridlines] = useState(true);
+    const [showFormulaBar, setShowFormulaBar] = useState(true);
+    const [zoom, setZoom] = useState(100);
+    const [showChartModal, setShowChartModal] = useState(false);
 
-  const activeSheet = sheets[activeSheetIdx];
-  const currentCell = activeSheet.cells[selectedCell] || { raw: '' };
+    // Undo/Redo history
+    const historyRef = useRef<SheetData[][]>([]);
+    const historyIdxRef = useRef<number>(-1);
 
-  useEffect(() => {
-    onStatsChange(`Sheet: ${activeSheet.name} | Cell: ${selectedCell} | Ready | Direct XLSX`);
-  }, [activeSheet.name, selectedCell]);
+    const pushHistory = (nextSheets: SheetData[]) => {
+      const cloned = JSON.parse(JSON.stringify(nextSheets)) as SheetData[];
+      const sliced = historyRef.current.slice(0, historyIdxRef.current + 1);
+      sliced.push(cloned);
+      if (sliced.length > 50) sliced.shift();
+      historyRef.current = sliced;
+      historyIdxRef.current = sliced.length - 1;
+    };
 
-  const updateCell = (key: string, patch: Partial<SheetCell>) => {
-    setSheets((prev) =>
-      prev.map((s, idx) =>
-        idx !== activeSheetIdx
-          ? s
-          : {
-              ...s,
-              cells: {
-                ...s.cells,
-                [key]: { ...(s.cells[key] || { raw: '' }), ...patch },
-              },
-            }
-      )
-    );
-  };
+    useEffect(() => {
+      if (historyRef.current.length === 0) pushHistory(sheets);
+    }, []);
 
-  const exportXlsx = () => {
-    const wb = XLSX.utils.book_new();
-    sheets.forEach((s) => {
-      const matrix: (string | number)[][] = ROWS.map((r) =>
-        COLS.map((c) => {
-          const raw = s.cells[cellKey(c, r)]?.raw || '';
-          const val = evalFormula(raw, s.cells);
-          const num = Number(val);
-          return val !== '' && !Number.isNaN(num) ? num : val;
+    const activeSheet = sheets[activeSheetIdx] || sheets[0];
+    const currentCell = activeSheet.cells[selectedCell] || { raw: '' };
+
+    const selectedKeys = useMemo(() => expandRange(selectedCell, rangeEnd), [selectedCell, rangeEnd]);
+    const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
+
+    useEffect(() => {
+      const nums = selectedKeys
+        .map((k) => Number(evalFormula(activeSheet.cells[k]?.raw || '', activeSheet.cells)))
+        .filter((n) => !Number.isNaN(n));
+      const agg =
+        selectedKeys.length > 1 && nums.length > 0
+          ? ` | SUM: ${nums.reduce((a, b) => a + b, 0)} | AVG: ${(nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2)} | COUNT: ${nums.length}`
+          : '';
+      onStatsChange(`${activeSheet.name} | ${selectedCell}${rangeEnd !== selectedCell ? `:${rangeEnd}` : ''}${agg} | Zoom: ${zoom}%`);
+    }, [activeSheet, selectedCell, rangeEnd, selectedKeys, zoom]);
+
+    const commitSheets = (updater: (prev: SheetData[]) => SheetData[]) => {
+      setSheets((prev) => {
+        const next = updater(prev);
+        pushHistory(next);
+        return next;
+      });
+      onDirty?.();
+    };
+
+    const updateSelectionCells = (patch: Partial<SheetCell>) => {
+      commitSheets((prev) =>
+        prev.map((s, idx) => {
+          if (idx !== activeSheetIdx) return s;
+          const nextCells = { ...s.cells };
+          for (const k of selectedKeys) {
+            nextCells[k] = { ...(nextCells[k] || { raw: '' }), ...patch };
+          }
+          return { ...s, cells: nextCells };
         })
       );
-      const ws = XLSX.utils.aoa_to_sheet(matrix);
-      XLSX.utils.book_append_sheet(wb, ws, s.name);
-    });
-    XLSX.writeFile(wb, `${docTitle.replace(/\.xlsx$/i, '')}.xlsx`);
-  };
+    };
 
-  const openXlsxFile = async (file: File) => {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const loaded: SheetData[] = wb.SheetNames.map((name) => {
-      const ws = wb.Sheets[name];
-      const aoa = XLSX.utils.sheet_to_json<(string | number | null)[]>(ws, { header: 1 });
-      const cells: Record<string, SheetCell> = {};
-      aoa.forEach((rowArr, rIdx) => {
-        rowArr.forEach((val, cIdx) => {
-          if (cIdx < COLS.length && rIdx < ROWS.length && val !== null && val !== undefined && val !== '') {
-            cells[cellKey(COLS[cIdx], rIdx + 1)] = { raw: String(val) };
-          }
-        });
+    const updateSingleCell = (key: string, patch: Partial<SheetCell>) => {
+      commitSheets((prev) =>
+        prev.map((s, idx) =>
+          idx !== activeSheetIdx
+            ? s
+            : {
+                ...s,
+                cells: {
+                  ...s.cells,
+                  [key]: { ...(s.cells[key] || { raw: '' }), ...patch },
+                },
+              }
+        )
+      );
+    };
+
+    const exportXlsx = async () => {
+      const wb = XLSX.utils.book_new();
+      sheets.forEach((s) => {
+        const matrix: (string | number)[][] = ROWS.map((r) =>
+          COLS.map((c) => {
+            const raw = s.cells[cellKey(c, r)]?.raw || '';
+            const val = evalFormula(raw, s.cells);
+            const num = Number(val);
+            return val !== '' && !Number.isNaN(num) ? num : val;
+          })
+        );
+        const ws = XLSX.utils.aoa_to_sheet(matrix);
+        XLSX.utils.book_append_sheet(wb, ws, s.name);
       });
-      return { name, cells };
-    });
-    if (loaded.length > 0) {
-      setSheets(loaded);
-      setActiveSheetIdx(0);
-      setSelectedCell('A1');
-    }
-  };
-
-  useImperativeHandle(ref, () => ({
-    openXlsxFile,
-    execCommand: (cmd: string, value?: string) => {
-      if (cmd === 'saveXlsx') return exportXlsx();
-      if (cmd === 'exportPdf') return window.print();
-      if (cmd === 'openFile') return fileInputRef.current?.click();
-      if (cmd === 'toggleBold') return updateCell(selectedCell, { bold: !currentCell.bold });
-      if (cmd === 'toggleItalic') return updateCell(selectedCell, { italic: !currentCell.italic });
-      if (cmd === 'align' && value) return updateCell(selectedCell, { align: value as 'left' | 'center' | 'right' });
-      if (cmd === 'clearCell') return updateCell(selectedCell, { raw: '' });
-      if (cmd === 'autoSum' || cmd === 'insertFormula') {
-        return updateCell(selectedCell, { raw: value || '=SUM(A1:A5)' });
+      const fileName = `${docTitle.replace(/\.(xlsx|xls|csv)$/i, '')}.xlsx`;
+      if (isNativeDesktop()) {
+        const out = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }) as string;
+        const saved = await nativeSaveFile(fileName, out);
+        if (saved) {
+          onStatsChange(`Saved: ${saved}`);
+          onSaved?.();
+        }
+        return;
       }
-      if (cmd === 'addSheet') {
-        setSheets((prev) => [...prev, { name: `Sheet${prev.length + 1}`, cells: {} }]);
-        setActiveSheetIdx(sheets.length);
-      }
-    },
-  }));
+      XLSX.writeFile(wb, fileName);
+      onSaved?.();
+    };
 
-  return (
-    <div className="cusc-excel-wrap">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".xlsx,.xls,.csv"
-        style={{ display: 'none' }}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void openXlsxFile(f);
+    const openXlsxBuffer = (buf: ArrayBuffer) => {
+      const wb = XLSX.read(buf, { type: 'array' });
+      const loaded: SheetData[] = wb.SheetNames.map((name) => {
+        const ws = wb.Sheets[name];
+        const aoa = XLSX.utils.sheet_to_json<(string | number | null)[]>(ws, { header: 1 });
+        const cells: Record<string, SheetCell> = {};
+        aoa.forEach((rowArr, rIdx) => {
+          rowArr.forEach((val, cIdx) => {
+            if (cIdx < COLS.length && rIdx < ROWS.length && val !== null && val !== undefined && val !== '') {
+              cells[cellKey(COLS[cIdx], rIdx + 1)] = { raw: String(val) };
+            }
+          });
+        });
+        return { name, cells };
+      });
+      if (loaded.length > 0) {
+        setSheets(loaded);
+        pushHistory(loaded);
+        setActiveSheetIdx(0);
+        setSelectedCell('A1');
+        setRangeEnd('A1');
+      }
+    };
+
+    const openXlsxFile = async (file: File) => {
+      openXlsxBuffer(await file.arrayBuffer());
+    };
+
+    const printOrPdfExcel = (mode: 'print' | 'pdf') => {
+      const styleEl = document.createElement('style');
+      styleEl.textContent = `@page { size: A4 landscape; margin: 12mm; }`;
+      document.head.appendChild(styleEl);
+
+      let printRoot = document.getElementById('cusc-print-root');
+      if (!printRoot) {
+        printRoot = document.createElement('div');
+        printRoot.id = 'cusc-print-root';
+        document.body.appendChild(printRoot);
+      }
+
+      // Determine used bounds
+      let maxR = 10;
+      let maxC = 6;
+      Object.keys(activeSheet.cells).forEach((k) => {
+        if (!activeSheet.cells[k]?.raw) return;
+        const p = parseRef(k);
+        if (p) {
+          maxR = Math.max(maxR, p.row);
+          maxC = Math.max(maxC, p.col + 1);
+        }
+      });
+
+      const tableRows = Array.from({ length: maxR }, (_, rIdx) => {
+        const r = rIdx + 1;
+        const tds = Array.from({ length: maxC }, (__, cIdx) => {
+          const k = cellKey(COLS[cIdx], r);
+          const cell = activeSheet.cells[k];
+          const val = cell ? formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat) : '';
+          return `<td style="font-weight:${cell?.bold ? 700 : 400};text-align:${cell?.align || 'left'};background:${cell?.bg || '#fff'};color:${cell?.color || '#111'}">${val}</td>`;
+        }).join('');
+        return `<tr>${tds}</tr>`;
+      }).join('');
+
+      printRoot.innerHTML = `<div class="cusc-print-page"><h3>${docTitle} — ${activeSheet.name}</h3><table>${tableRows}</table></div>`;
+
+      if (mode === 'pdf' && isNativeDesktop()) {
+        void nativeExportPdf(`${docTitle.replace(/\.(xlsx|xls|csv)$/i, '')}.pdf`, 'landscape').then(() => styleEl.remove());
+        return;
+      }
+      if (isNativeDesktop()) {
+        void nativePrintSystem().finally(() => setTimeout(() => styleEl.remove(), 1000));
+      } else {
+        window.print();
+        setTimeout(() => styleEl.remove(), 500);
+      }
+    };
+
+    const moveSelection = (dc: number, dr: number) => {
+      const p = parseRef(selectedCell);
+      if (!p) return;
+      const nc = Math.max(0, Math.min(COLS.length - 1, p.col + dc));
+      const nr = Math.max(1, Math.min(ROWS.length, p.row + dr));
+      const nextKey = cellKey(COLS[nc], nr);
+      setSelectedCell(nextKey);
+      setRangeEnd(nextKey);
+    };
+
+    const sortColumn = (asc: boolean) => {
+      const p = parseRef(selectedCell);
+      if (!p) return;
+      const colChar = COLS[p.col];
+      const rowNums = ROWS.filter((r) => r > 1 && (activeSheet.cells[cellKey(colChar, r)]?.raw || '') !== '');
+      const sorted = [...rowNums].sort((ra, rb) => {
+        const va = evalFormula(activeSheet.cells[cellKey(colChar, ra)]?.raw || '', activeSheet.cells);
+        const vb = evalFormula(activeSheet.cells[cellKey(colChar, rb)]?.raw || '', activeSheet.cells);
+        const na = Number(va);
+        const nb = Number(vb);
+        if (!Number.isNaN(na) && !Number.isNaN(nb)) return asc ? na - nb : nb - na;
+        return asc ? va.localeCompare(vb) : vb.localeCompare(va);
+      });
+      commitSheets((prev) =>
+        prev.map((s, idx) => {
+          if (idx !== activeSheetIdx) return s;
+          const nextCells = { ...s.cells };
+          rowNums.forEach((origRow, idxPos) => {
+            const srcRow = sorted[idxPos];
+            COLS.forEach((c) => {
+              const srcCell = s.cells[cellKey(c, srcRow)];
+              if (srcCell) nextCells[cellKey(c, origRow)] = { ...srcCell };
+              else delete nextCells[cellKey(c, origRow)];
+            });
+          });
+          return { ...s, cells: nextCells };
+        })
+      );
+    };
+
+    useImperativeHandle(ref, () => ({
+      openXlsxFile,
+      openXlsxBuffer,
+      execCommand: (cmd: string, value?: string) => {
+        if (cmd === 'undo') {
+          if (historyIdxRef.current > 0) {
+            historyIdxRef.current -= 1;
+            setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
+          }
+          return;
+        }
+        if (cmd === 'redo') {
+          if (historyIdxRef.current < historyRef.current.length - 1) {
+            historyIdxRef.current += 1;
+            setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
+          }
+          return;
+        }
+        if (cmd === 'saveXlsx') return void exportXlsx();
+        if (cmd === 'exportPdf') return printOrPdfExcel('pdf');
+        if (cmd === 'openPrintDialog') return printOrPdfExcel('print');
+        if (cmd === 'openFile') {
+          if (isNativeDesktop()) {
+            void nativeOpenFile('Excel Files (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv').then((res) => {
+              if (res) {
+                const bin = atob(res.base64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                openXlsxBuffer(bytes.buffer);
+              }
+            });
+            return;
+          }
+          fileInputRef.current?.click();
+          return;
+        }
+        if (cmd === 'toggleBold') return updateSelectionCells({ bold: !currentCell.bold });
+        if (cmd === 'toggleItalic') return updateSelectionCells({ italic: !currentCell.italic });
+        if (cmd === 'toggleUnderline') return updateSelectionCells({ underline: !currentCell.underline });
+        if (cmd === 'foreColor' && value) return updateSelectionCells({ color: value });
+        if (cmd === 'cellBg' && value) return updateSelectionCells({ bg: value === 'transparent' ? undefined : value });
+        if (cmd === 'align' && value) return updateSelectionCells({ align: value as 'left' | 'center' | 'right' });
+        if (cmd === 'numberFormat' && value) return updateSelectionCells({ numberFormat: value as SheetCell['numberFormat'] });
+        if (cmd === 'toggleWrap') return updateSelectionCells({ wrap: !currentCell.wrap });
+        if (cmd === 'clearCell') return updateSelectionCells({ raw: '' });
+        if (cmd === 'autoSum' || cmd === 'insertFormula') {
+          return updateSingleCell(selectedCell, { raw: value || '=SUM(D2:D3)' });
+        }
+        if (cmd === 'sortAsc') return sortColumn(true);
+        if (cmd === 'sortDesc') return sortColumn(false);
+        if (cmd === 'toggleGridlines') return setShowGridlines((v) => !v);
+        if (cmd === 'toggleFormulaBar') return setShowFormulaBar((v) => !v);
+        if (cmd === 'zoom' && value) return setZoom(Number(value));
+        if (cmd === 'insertChart') return setShowChartModal(true);
+        if (cmd === 'addSheet') {
+          commitSheets((prev) => [...prev, { name: `Sheet${prev.length + 1}`, cells: {} }]);
+          setActiveSheetIdx(sheets.length);
+        }
+        if (cmd === 'deleteSheet' && sheets.length > 1) {
+          commitSheets((prev) => prev.filter((_, i) => i !== activeSheetIdx));
+          setActiveSheetIdx(Math.max(0, activeSheetIdx - 1));
+        }
+        if (cmd === 'insertRow') {
+          const p = parseRef(selectedCell);
+          if (!p) return;
+          commitSheets((prev) =>
+            prev.map((s, idx) => {
+              if (idx !== activeSheetIdx) return s;
+              const nextCells: Record<string, SheetCell> = {};
+              Object.entries(s.cells).forEach(([k, v]) => {
+                const refP = parseRef(k);
+                if (!refP) return;
+                if (refP.row >= p.row) nextCells[cellKey(COLS[refP.col], refP.row + 1)] = v;
+                else nextCells[k] = v;
+              });
+              return { ...s, cells: nextCells };
+            })
+          );
+        }
+        if (cmd === 'deleteRow') {
+          const p = parseRef(selectedCell);
+          if (!p) return;
+          commitSheets((prev) =>
+            prev.map((s, idx) => {
+              if (idx !== activeSheetIdx) return s;
+              const nextCells: Record<string, SheetCell> = {};
+              Object.entries(s.cells).forEach(([k, v]) => {
+                const refP = parseRef(k);
+                if (!refP || refP.row === p.row) return;
+                if (refP.row > p.row) nextCells[cellKey(COLS[refP.col], refP.row - 1)] = v;
+                else nextCells[k] = v;
+              });
+              return { ...s, cells: nextCells };
+            })
+          );
+        }
+      },
+    }));
+
+    // Extract chart data from column A (labels) and selected/numeric column
+    const chartData = useMemo(() => {
+      const items: { label: string; value: number }[] = [];
+      for (let r = 2; r <= 20; r++) {
+        const lbl = evalFormula(activeSheet.cells[`A${r}`]?.raw || '', activeSheet.cells);
+        const val = Number(evalFormula(activeSheet.cells[`D${r}`]?.raw || activeSheet.cells[`B${r}`]?.raw || '', activeSheet.cells));
+        if (lbl && !Number.isNaN(val)) items.push({ label: lbl, value: val });
+      }
+      return items;
+    }, [activeSheet]);
+
+    return (
+      <div
+        className="cusc-excel-wrap"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (editingCell) return;
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            e.preventDefault();
+            if (historyIdxRef.current > 0) {
+              historyIdxRef.current -= 1;
+              setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
+            }
+            return;
+          }
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+            e.preventDefault();
+            if (historyIdxRef.current < historyRef.current.length - 1) {
+              historyIdxRef.current += 1;
+              setSheets(JSON.parse(JSON.stringify(historyRef.current[historyIdxRef.current])));
+            }
+            return;
+          }
+          if (e.key === 'ArrowDown') { e.preventDefault(); moveSelection(0, 1); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); moveSelection(0, -1); }
+          else if (e.key === 'ArrowRight' || e.key === 'Tab') { e.preventDefault(); moveSelection(1, 0); }
+          else if (e.key === 'ArrowLeft') { e.preventDefault(); moveSelection(-1, 0); }
+          else if (e.key === 'Enter' || e.key === 'F2') {
+            e.preventDefault();
+            setEditingCell(selectedCell);
+            setEditDraft(currentCell.raw);
+          } else if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault();
+            updateSelectionCells({ raw: '' });
+          } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            setEditingCell(selectedCell);
+            setEditDraft(e.key);
+          }
         }}
-      />
-      <div className="cusc-formula-bar">
-        <input className="cusc-cell-ref" value={selectedCell} readOnly />
-        <span className="cusc-fx-badge">fx</span>
+      >
         <input
-          className="cusc-formula-input"
-          value={currentCell.raw}
-          placeholder="Nhập giá trị hoặc công thức (VD: =SUM(D2:D3))"
-          onChange={(e) => updateCell(selectedCell, { raw: e.target.value })}
-        />
-      </div>
-      <div className="cusc-excel-grid-scroll">
-        <table className="cusc-excel-table">
-          <thead>
-            <tr>
-              <th className="row-hdr"></th>
-              {COLS.map((c) => (
-                <th key={c}>{c}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map((r) => (
-              <tr key={r}>
-                <th className="row-hdr">{r}</th>
-                {COLS.map((c) => {
-                  const key = cellKey(c, r);
-                  const cell = activeSheet.cells[key];
-                  const display = cell ? evalFormula(cell.raw, activeSheet.cells) : '';
-                  return (
-                    <td
-                      key={key}
-                      className={selectedCell === key ? 'selected' : ''}
-                      style={{
-                        fontWeight: cell?.bold ? 700 : 400,
-                        fontStyle: cell?.italic ? 'italic' : 'normal',
-                        textAlign: cell?.align || 'left',
-                      }}
-                      onClick={() => setSelectedCell(key)}
-                    >
-                      {display}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="cusc-sheet-tabs">
-        {sheets.map((s, idx) => (
-          <button
-            key={s.name}
-            className={`cusc-sheet-tab ${idx === activeSheetIdx ? 'active' : ''}`}
-            onClick={() => setActiveSheetIdx(idx)}
-          >
-            {s.name}
-          </button>
-        ))}
-        <button
-          className="cusc-sheet-tab"
-          onClick={() => {
-            setSheets((prev) => [...prev, { name: `Sheet${prev.length + 1}`, cells: {} }]);
-            setActiveSheetIdx(sheets.length);
+          ref={fileInputRef}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void openXlsxFile(f);
           }}
-        >
-          +
-        </button>
+        />
+        {showFormulaBar && (
+          <div className="cusc-formula-bar">
+            <input className="cusc-cell-ref" value={selectedCell} readOnly />
+            <span className="cusc-fx-badge">fx</span>
+            <input
+              className="cusc-formula-input"
+              value={currentCell.raw}
+              placeholder={lang === 'vi' ? 'Nhập giá trị hoặc công thức (VD: =SUM(D2:D3))' : 'Enter value or formula (e.g. =SUM(D2:D3))'}
+              onChange={(e) => updateSingleCell(selectedCell, { raw: e.target.value })}
+            />
+          </div>
+        )}
+        <div ref={gridWrapRef} className="cusc-excel-grid-scroll">
+          <table
+            className={`cusc-excel-table ${showGridlines ? '' : 'no-gridlines'}`}
+            style={{ zoom: `${zoom}%` }}
+          >
+            <thead>
+              <tr>
+                <th className="row-hdr"></th>
+                {COLS.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ROWS.map((r) => (
+                <tr key={r}>
+                  <th className="row-hdr">{r}</th>
+                  {COLS.map((c) => {
+                    const key = cellKey(c, r);
+                    const cell = activeSheet.cells[key];
+                    const isEditing = editingCell === key;
+                    const display = cell ? formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat) : '';
+                    return (
+                      <td
+                        key={key}
+                        className={`${selectedCell === key ? 'selected' : selectedSet.has(key) ? 'in-range' : ''}`}
+                        style={{
+                          fontWeight: cell?.bold ? 700 : 400,
+                          fontStyle: cell?.italic ? 'italic' : 'normal',
+                          textDecoration: cell?.underline ? 'underline' : 'none',
+                          textAlign: cell?.align || 'left',
+                          backgroundColor: cell?.bg || undefined,
+                          color: cell?.color || undefined,
+                          whiteSpace: cell?.wrap ? 'normal' : 'nowrap',
+                        }}
+                        onClick={(e) => {
+                          if (e.shiftKey) {
+                            setRangeEnd(key);
+                          } else {
+                            setSelectedCell(key);
+                            setRangeEnd(key);
+                          }
+                          setEditingCell(null);
+                        }}
+                        onDoubleClick={() => {
+                          setSelectedCell(key);
+                          setRangeEnd(key);
+                          setEditingCell(key);
+                          setEditDraft(cell?.raw || '');
+                        }}
+                      >
+                        {isEditing ? (
+                          <input
+                            autoFocus
+                            className="cusc-excel-inline-input"
+                            value={editDraft}
+                            onChange={(e) => setEditDraft(e.target.value)}
+                            onBlur={() => {
+                              updateSingleCell(key, { raw: editDraft });
+                              setEditingCell(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                updateSingleCell(key, { raw: editDraft });
+                                setEditingCell(null);
+                                moveSelection(0, 1);
+                              } else if (e.key === 'Tab') {
+                                e.preventDefault();
+                                updateSingleCell(key, { raw: editDraft });
+                                setEditingCell(null);
+                                moveSelection(1, 0);
+                              } else if (e.key === 'Escape') {
+                                setEditingCell(null);
+                              }
+                            }}
+                          />
+                        ) : (
+                          display
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="cusc-sheet-tabs">
+          {sheets.map((s, idx) => (
+            <button
+              key={s.name}
+              className={`cusc-sheet-tab ${idx === activeSheetIdx ? 'active' : ''}`}
+              onClick={() => setActiveSheetIdx(idx)}
+              onDoubleClick={() => {
+                const nextName = window.prompt(lang === 'vi' ? 'Đổi tên Sheet:' : 'Rename Sheet:', s.name);
+                if (nextName && nextName.trim()) {
+                  commitSheets((prev) => prev.map((sh, i) => (i === idx ? { ...sh, name: nextName.trim() } : sh)));
+                }
+              }}
+            >
+              {s.name}
+            </button>
+          ))}
+          <button
+            className="cusc-sheet-tab"
+            title={lang === 'vi' ? 'Thêm Sheet mới' : 'Add Sheet'}
+            onClick={() => {
+              commitSheets((prev) => [...prev, { name: `Sheet${prev.length + 1}`, cells: {} }]);
+              setActiveSheetIdx(sheets.length);
+            }}
+          >
+            +
+          </button>
+        </div>
+
+        {showChartModal && (
+          <div className="cusc-modal-backdrop" onClick={() => setShowChartModal(false)}>
+            <div className="cusc-modal" style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Biểu đồ dữ liệu (Bar Chart)' : 'Data Bar Chart'}</h3>
+              {chartData.length === 0 ? (
+                <p style={{ fontSize: 13, color: '#666' }}>
+                  {lang === 'vi' ? 'Chưa có dữ liệu số ở cột B/D để vẽ biểu đồ.' : 'No numeric data found in columns B/D.'}
+                </p>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, height: 190, padding: '16px 12px', borderBottom: '1px solid #ccc' }}>
+                  {(() => {
+                    const maxV = Math.max(1, ...chartData.map((d) => d.value));
+                    return chartData.map((d) => (
+                      <div key={d.label} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 600 }}>{d.value.toLocaleString()}</span>
+                        <div style={{ width: '100%', maxWidth: 44, height: Math.max(12, (d.value / maxV) * 130), background: '#107c41', borderRadius: '4px 4px 0 0' }} />
+                        <span style={{ fontSize: 11, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 80 }}>{d.label}</span>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              )}
+              <div style={{ marginTop: 14, textAlign: 'right' }}>
+                <button className="cusc-btn primary" onClick={() => setShowChartModal(false)}>OK</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
-  );
-});
+    );
+  }
+);

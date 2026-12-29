@@ -250,7 +250,12 @@ namespace CuscOfficeDesktop
                         {
                             string defaultName = msg.ContainsKey("defaultName") ? Convert.ToString(msg["defaultName"]) : "Document1.docx";
                             string base64 = msg.ContainsKey("base64") ? Convert.ToString(msg["base64"]) : "";
-                            using (var dlg = new SaveFileDialog { FileName = defaultName, Filter = "Word Document (*.docx)|*.docx|All Files (*.*)|*.*", InitialDirectory = DocsDir })
+                            string filter = defaultName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)
+                                ? "Excel Workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv|All Files (*.*)|*.*"
+                                : defaultName.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)
+                                ? "PowerPoint Presentation (*.pptx)|*.pptx|All Files (*.*)|*.*"
+                                : "Word Document (*.docx)|*.docx|All Files (*.*)|*.*";
+                            using (var dlg = new SaveFileDialog { FileName = defaultName, Filter = filter, InitialDirectory = DocsDir })
                             {
                                 if (dlg.ShowDialog(form) == DialogResult.OK)
                                 {

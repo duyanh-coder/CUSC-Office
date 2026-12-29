@@ -312,7 +312,7 @@ export const App: React.FC = () => {
               <button
                 className="cusc-qat-btn"
                 title="Print (Ctrl+P)"
-                onClick={() => handleCommand(currentTab.module === 'word' ? 'openPrintDialog' : 'exportPdf')}
+                onClick={() => handleCommand(currentTab.module === 'powerpoint' ? 'exportPdf' : 'openPrintDialog')}
               >
                 <FluentIcon name="print" size={15} />
               </button>
@@ -488,7 +488,10 @@ export const App: React.FC = () => {
                   excelRefs.current[tab.id] = el;
                 }}
                 docTitle={tab.title}
+                lang={lang}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
+                onDirty={() => markDirty(tab.id)}
+                onSaved={() => markSaved(tab.id)}
               />
             )}
             {tab.module === 'powerpoint' && (

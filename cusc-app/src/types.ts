@@ -95,9 +95,15 @@ export interface SheetCell {
   raw: string;
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  fontSize?: number;
+  fontFamily?: string;
   align?: 'left' | 'center' | 'right';
   bg?: string;
   color?: string;
+  numberFormat?: 'general' | 'number' | 'currency' | 'percent';
+  wrap?: boolean;
+  note?: string;
 }
 
 export interface SheetData {
