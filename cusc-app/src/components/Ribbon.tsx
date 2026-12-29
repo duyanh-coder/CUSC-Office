@@ -505,6 +505,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const t = createTranslator(lang);
   const [collapsed, setCollapsed] = useState(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [borderMenuOpen, setBorderMenuOpen] = useState(false);
   const [fileMenuPos, setFileMenuPos] = useState({ x: 8, y: 104 });
   const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
@@ -768,7 +769,49 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('align', 'center')} {...tip(t('cmd.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('align', 'right')} {...tip(t('cmd.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
                     <button className="cusc-btn compact" onClick={() => onCommand('toggleWrap')} {...tip('Wrap Text')}>Wrap</button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('toggleBorder')} {...tip(lang === 'vi' ? 'Viền ô (Borders)' : 'All Borders')}>▦</button>
+                    <div style={{ position: 'relative', display: 'inline-flex' }}>
+                      <button
+                        className="cusc-btn compact"
+                        onClick={() => setBorderMenuOpen((o) => !o)}
+                        onBlur={() => setTimeout(() => setBorderMenuOpen(false), 180)}
+                        {...tip(lang === 'vi' ? 'Viền ô (Borders)' : 'Borders')}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                          <rect x="2" y="2" width="12" height="12" stroke="#333" strokeWidth="1.3" />
+                          <line x1="8" y1="2" x2="8" y2="14" stroke="#333" strokeWidth="1" />
+                          <line x1="2" y1="8" x2="14" y2="8" stroke="#333" strokeWidth="1" />
+                        </svg>
+                        <span style={{ fontSize: 10 }}>▾</span>
+                      </button>
+                      {borderMenuOpen && (
+                        <div className="cusc-border-menu" onMouseDown={(e) => e.preventDefault()}>
+                          {[
+                            { id: 'bottom', label: lang === 'vi' ? 'Viền dưới (Bottom)' : 'Bottom Border', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="2" y1="14" x2="14" y2="14" stroke="#111" strokeWidth="1.8" /></> },
+                            { id: 'top', label: lang === 'vi' ? 'Viền trên (Top)' : 'Top Border', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="2" y1="2" x2="14" y2="2" stroke="#111" strokeWidth="1.8" /></> },
+                            { id: 'left', label: lang === 'vi' ? 'Viền trái (Left)' : 'Left Border', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="2" y1="2" x2="2" y2="14" stroke="#111" strokeWidth="1.8" /></> },
+                            { id: 'right', label: lang === 'vi' ? 'Viền phải (Right)' : 'Right Border', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="14" y1="2" x2="14" y2="14" stroke="#111" strokeWidth="1.8" /></> },
+                            { id: 'none', label: lang === 'vi' ? 'Không viền (No Border)' : 'No Border', svg: <rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /> },
+                            { id: 'all', label: lang === 'vi' ? 'Tất cả viền (All Borders)' : 'All Borders', svg: <><rect x="2" y="2" width="12" height="12" stroke="#111" strokeWidth="1.4" /><line x1="8" y1="2" x2="8" y2="14" stroke="#111" strokeWidth="1.2" /><line x1="2" y1="8" x2="14" y2="8" stroke="#111" strokeWidth="1.2" /></> },
+                            { id: 'outside', label: lang === 'vi' ? 'Viền ngoài (Outside)' : 'Outside Borders', svg: <><rect x="2" y="2" width="12" height="12" stroke="#111" strokeWidth="1.6" /><line x1="8" y1="3" x2="8" y2="13" stroke="#ccc" strokeDasharray="2 1" /><line x1="3" y1="8" x2="13" y2="8" stroke="#ccc" strokeDasharray="2 1" /></> },
+                            { id: 'inside', label: lang === 'vi' ? 'Viền trong (Inside)' : 'Inside Borders', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="8" y1="2" x2="8" y2="14" stroke="#111" strokeWidth="1.5" /><line x1="2" y1="8" x2="14" y2="8" stroke="#111" strokeWidth="1.5" /></> },
+                          ].map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              className="cusc-border-menu-item"
+                              onClick={() => {
+                                onCommand('setBorder', b.id);
+                                setBorderMenuOpen(false);
+                              }}
+                            >
+                              <svg width="15" height="15" viewBox="0 0 16 16" fill="none">{b.svg}</svg>
+                              <span>{b.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="cusc-ribbon-group-title">{t('grp.font')} &amp; Align</div>

@@ -104,6 +104,12 @@ export interface SheetCell {
   numberFormat?: 'general' | 'number' | 'currency' | 'percent';
   wrap?: boolean;
   border?: boolean;
+  borders?: {
+    top?: boolean;
+    right?: boolean;
+    bottom?: boolean;
+    left?: boolean;
+  };
   note?: string;
 }
 

@@ -366,6 +366,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       isCut?: boolean;
     } | null>(null);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+    const [marchingRange, setMarchingRange] = useState<{ minC: number; maxC: number; minR: number; maxR: number } | null>(null);
 
     // Print & Page Setup state
     const [showPrintPreview, setShowPrintPreview] = useState(false);
@@ -646,6 +647,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         lines.push(rowTexts.join('\t'));
       }
       setCellClipboard({ minC, minR, cols: maxC - minC + 1, rows: maxR - minR + 1, data, isCut });
+      setMarchingRange({ minC, maxC, minR, maxR });
       void navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
       if (isCut) updateSelectionCells({ raw: '' });
     };
@@ -680,6 +682,10 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             return { ...s, cells: nextCells };
           })
         );
+        if (cellClipboard.isCut) {
+          setCellClipboard(null);
+          setMarchingRange(null);
+        }
         return;
       }
       try {
@@ -1115,7 +1121,44 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           setPrintScope('active');
           return;
         }
-        if (cmd === 'toggleBorder') return updateSelectionCells({ border: !currentCell.border });
+        if (cmd === 'toggleBorder') return updateSelectionCells({ border: !currentCell.border, borders: undefined });
+        if (cmd === 'setBorder' && value) {
+          const { minC, maxC, minR, maxR } = selectionBounds;
+          commitSheets((prev) =>
+            prev.map((s, idx) => {
+              if (idx !== activeSheetIdx) return s;
+              const nextCells = { ...s.cells };
+              for (let r = minR; r <= maxR; r++) {
+                for (let c = minC; c <= maxC; c++) {
+                  const k = cellKey(COLS[c], r);
+                  const cur = nextCells[k] || { raw: '' };
+                  const prevB = cur.borders || (cur.border ? { top: true, right: true, bottom: true, left: true } : {});
+                  let nextB = { ...prevB };
+                  if (value === 'none') nextB = {};
+                  else if (value === 'all') nextB = { top: true, right: true, bottom: true, left: true };
+                  else if (value === 'bottom') nextB.bottom = true;
+                  else if (value === 'top') nextB.top = true;
+                  else if (value === 'left') nextB.left = true;
+                  else if (value === 'right') nextB.right = true;
+                  else if (value === 'outside') {
+                    if (r === minR) nextB.top = true;
+                    if (r === maxR) nextB.bottom = true;
+                    if (c === minC) nextB.left = true;
+                    if (c === maxC) nextB.right = true;
+                  } else if (value === 'inside') {
+                    if (r > minR) nextB.top = true;
+                    if (r < maxR) nextB.bottom = true;
+                    if (c > minC) nextB.left = true;
+                    if (c < maxC) nextB.right = true;
+                  }
+                  nextCells[k] = { ...cur, border: false, borders: nextB };
+                }
+              }
+              return { ...s, cells: nextCells };
+            })
+          );
+          return;
+        }
         if (cmd === 'toggleFreezeTopRow') return setFreezeTopRow((v) => !v);
         if (cmd === 'clearNote') return updateSelectionCells({ note: undefined });
         if (cmd === 'duplicateSheet') {
@@ -1302,12 +1345,20 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         tabIndex={0}
         onKeyDown={(e) => {
           if (editingCell) return;
-          if (e.key === 'Escape' && isFormatPainting) {
-            e.preventDefault();
-            setIsFormatPainting(false);
-            setCopiedFormat(null);
-            onFormatPainterChange?.(false);
-            return;
+          if (e.key === 'Escape') {
+            if (isFormatPainting) {
+              e.preventDefault();
+              setIsFormatPainting(false);
+              setCopiedFormat(null);
+              onFormatPainterChange?.(false);
+              return;
+            }
+            if (marchingRange) {
+              e.preventDefault();
+              setMarchingRange(null);
+              setCellClipboard(null);
+              return;
+            }
           }
           if (e.ctrlKey || e.metaKey) {
             const k = e.key.toLowerCase();
@@ -1381,8 +1432,15 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
               }
               jumpToCell(lastCol, p.row, e.shiftKey);
             }
+          } else if (e.key === 'Enter' && marchingRange && cellClipboard) {
+            e.preventDefault();
+            void pasteFromClipboard(false);
+            setMarchingRange(null);
+            setCellClipboard(null);
+            return;
           } else if (e.key === 'Enter' || e.key === 'F2') {
             e.preventDefault();
+            setMarchingRange(null);
             setEditingCell(selectedCell);
             setEditDraft(currentCell.raw);
           } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1390,6 +1448,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             updateSelectionCells({ raw: '' });
           } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
             e.preventDefault();
+            setMarchingRange(null);
             setEditingCell(selectedCell);
             setEditDraft(e.key);
           }
@@ -1593,6 +1652,12 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                       if (cIdx === selectionBounds.minC) borderShadows.push('inset 2px 0 0 0 #107c41');
                       if (cIdx === selectionBounds.maxC) borderShadows.push('inset -2px 0 0 0 #107c41');
                     }
+                    const isMTop = marchingRange && r === marchingRange.minR && cIdx >= marchingRange.minC && cIdx <= marchingRange.maxC;
+                    const isMBottom = marchingRange && r === marchingRange.maxR && cIdx >= marchingRange.minC && cIdx <= marchingRange.maxC;
+                    const isMLeft = marchingRange && cIdx === marchingRange.minC && r >= marchingRange.minR && r <= marchingRange.maxR;
+                    const isMRight = marchingRange && cIdx === marchingRange.maxC && r >= marchingRange.minR && r <= marchingRange.maxR;
+                    const b = cell?.borders;
+                    const hasAllBorder = cell?.border;
                     return (
                       <td
                         key={key}
@@ -1609,7 +1674,10 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           textAlign: cell?.align || (isNum ? 'right' : 'left'),
                           backgroundColor: cell?.bg || (freezeTopRow && r === 1 ? '#f8fafc' : undefined),
                           color: cell?.color || undefined,
-                          border: cell?.border ? '1px solid #444' : undefined,
+                          borderTop: hasAllBorder || b?.top ? '1px solid #333' : undefined,
+                          borderRight: hasAllBorder || b?.right ? '1px solid #333' : undefined,
+                          borderBottom: hasAllBorder || b?.bottom ? '1px solid #333' : undefined,
+                          borderLeft: hasAllBorder || b?.left ? '1px solid #333' : undefined,
                           boxShadow: borderShadows.length > 0 ? borderShadows.join(', ') : undefined,
                           whiteSpace: cell?.wrap ? 'normal' : 'nowrap',
                         }}
@@ -1739,6 +1807,10 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                         ) : (
                           display
                         )}
+                        {isMTop && <span className="cusc-ants-top" />}
+                        {isMBottom && <span className="cusc-ants-bottom" />}
+                        {isMLeft && <span className="cusc-ants-left" />}
+                        {isMRight && <span className="cusc-ants-right" />}
                         {rangeEnd === key && !isEditing && (
                           <div
                             className="cusc-fill-handle"
