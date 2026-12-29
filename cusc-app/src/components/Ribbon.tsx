@@ -426,10 +426,18 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       label: t('tab.data'),
       groups: [
         {
-          title: lang === 'vi' ? 'Sắp xếp & Làm sạch' : 'Sort & Data Tools',
+          title: lang === 'vi' ? 'Sắp xếp & Lọc (Sort & Filter)' : 'Sort & Filter',
           items: [
             { id: 'sort-a', label: 'Sort A→Z', icon: 'indent-inc', command: 'sortAsc', large: true },
             { id: 'sort-z', label: 'Sort Z→A', icon: 'indent-dec', command: 'sortDesc', large: true },
+            { id: 'sort-custom', label: lang === 'vi' ? 'Sort nâng cao' : 'Custom Sort', icon: 'table', command: 'openSortModal', large: true },
+            { id: 'auto-filter', label: 'Filter', icon: 'search', command: 'toggleAutoFilter', large: true, primary: true },
+            { id: 'clear-filter', label: lang === 'vi' ? 'Bỏ lọc' : 'Clear Filter', icon: 'eraser', command: 'clearFilters', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Công cụ dữ liệu' : 'Data Tools',
+          items: [
             { id: 'dedup', label: lang === 'vi' ? 'Xóa trùng lặp' : 'Remove Dups', icon: 'eraser', command: 'removeDuplicates', large: true },
             { id: 'trim-ws', label: 'Trim Spaces', icon: 'paintbrush', command: 'trimWhitespace', large: true },
             { id: 'clear-cell', label: 'Clear Cell', icon: 'eraser', command: 'clearCell', large: true },
@@ -1107,6 +1115,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                           (item.command === 'toggleHeadings' && excelUiState.showHeadings) ||
                           (item.command === 'toggleShowFormulas' && excelUiState.showFormulasMode) ||
                           (item.command === 'toggleFreezeTopRow' && excelUiState.freezeTopRow) ||
+                          (item.command === 'toggleAutoFilter' && excelUiState.autoFilterEnabled) ||
                           (item.command === 'setOrientation' && item.value === excelUiState.orientation)
                         ));
                       return (

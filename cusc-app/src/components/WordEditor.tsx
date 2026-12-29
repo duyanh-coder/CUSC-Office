@@ -3,7 +3,7 @@ import mammoth from 'mammoth';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
 import { Lang, OfficeOptions, PageNumberFormat, PageNumberPosition, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
-import { isNativeDesktop, nativeExportPdf, nativeOpenFile, nativePrintSystem, nativeSaveFile } from '../utils/nativeBridge';
+import { isNativeDesktop, nativeExportPdf, nativeGetPrinters, nativeOpenFile, nativePrintSystem, nativePrintWithSettings, nativeSaveFile } from '../utils/nativeBridge';
 
 export interface WordEditorHandle {
   execCommand: (cmd: string, value?: string) => void;
@@ -333,9 +333,24 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     }
 
     if (isNativeDesktop()) {
-      void nativePrintSystem().finally(() => {
-        setTimeout(cleanup, 1000);
-      });
+      const mMm = printMargins === 'narrow' ? 8 : printMargins === 'wide' ? 28 : 18;
+      const pSize = (printSize === 'A3' || printSize === 'Letter' || printSize === 'Legal') ? printSize : 'A4';
+      if (selectedPrinter) {
+        void nativePrintWithSettings({
+          printerName: selectedPrinter,
+          orientation: printOrientation,
+          paperSize: pSize,
+          marginTop: mMm,
+          marginBottom: mMm,
+          marginLeft: mMm,
+          marginRight: mMm,
+          scaleFactor: 1,
+        }).finally(() => setTimeout(cleanup, 1000));
+      } else {
+        void nativePrintSystem().finally(() => {
+          setTimeout(cleanup, 1000);
+        });
+      }
     } else {
       window.print();
       setTimeout(cleanup, 500);
@@ -360,6 +375,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showSymbolBar, setShowSymbolBar] = useState(false);
   const [showWordCountModal, setShowWordCountModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printers, setPrinters] = useState<string[]>([]);
+  const [selectedPrinter, setSelectedPrinter] = useState<string>('');
   const [printRangeMode, setPrintRangeMode] = useState<'all' | 'current' | 'custom'>('all');
   const [printCustomRange, setPrintCustomRange] = useState('1-2');
   const [printCopies, setPrintCopies] = useState(1);
@@ -619,6 +636,12 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           setPrintMargins(settings.margins === 'moderate' ? 'normal' : settings.margins);
           setPrintPreviewPage(Math.min(currentPage, wordStats.pages));
           setShowPrintModal(true);
+          if (isNativeDesktop()) {
+            void nativeGetPrinters().then((res) => {
+              setPrinters(res.printers);
+              if (!selectedPrinter && res.defaultPrinter) setSelectedPrinter(res.defaultPrinter);
+            }).catch(() => {});
+          }
           return;
         case 'exportPdf': {
           executePrintOrPdf('pdf');
@@ -1821,6 +1844,17 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             <div className="cusc-modal" style={{ width: 780, maxWidth: '94vw', display: 'grid', gridTemplateColumns: '290px 1fr', gap: 18 }} onClick={(e) => e.stopPropagation()}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
                 <h3 style={{ margin: '0 0 4px' }}>{lang === 'vi' ? 'In ấn & Xem trước (Print)' : 'Print & Preview'}</h3>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <span style={{ fontWeight: 600 }}>{lang === 'vi' ? 'Máy in (Printer):' : 'Printer:'}</span>
+                  <select className="cusc-select" style={{ width: '100%' }} value={selectedPrinter} onChange={(e) => setSelectedPrinter(e.target.value)}>
+                    {printers.length === 0 && <option value="">{lang === 'vi' ? 'Hộp thoại in Windows...' : 'System Print Dialog...'}</option>}
+                    {printers.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                    {printers.length > 0 && <option value="">{lang === 'vi' ? '-- Hộp thoại in Windows --' : '-- System Print Dialog --'}</option>}
+                  </select>
+                </label>
 
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button

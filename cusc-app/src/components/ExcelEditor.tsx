@@ -415,6 +415,36 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     } | null>(null);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
     const [marchingRange, setMarchingRange] = useState<{ minC: number; maxC: number; minR: number; maxR: number } | null>(null);
+    const [autoFilterEnabled, setAutoFilterEnabled] = useState(false);
+    const [columnFilters, setColumnFilters] = useState<
+      Record<
+        number,
+        {
+          selectedValues?: string[];
+          color?: string;
+          condOp?: 'none' | 'eq' | 'neq' | 'contains' | 'gt' | 'lt' | 'between' | 'empty' | 'notEmpty';
+          condVal1?: string;
+          condVal2?: string;
+        }
+      >
+    >({});
+    const [activeFilterCol, setActiveFilterCol] = useState<{ colIdx: number; x: number; y: number } | null>(null);
+    const [filterSearch, setFilterSearch] = useState('');
+    const [filterDraftVals, setFilterDraftVals] = useState<string[] | undefined>(undefined);
+    const [filterDraftColor, setFilterDraftColor] = useState<string | undefined>(undefined);
+    const [filterDraftOp, setFilterDraftOp] = useState<'none' | 'eq' | 'neq' | 'contains' | 'gt' | 'lt' | 'between' | 'empty' | 'notEmpty'>('none');
+    const [filterDraftV1, setFilterDraftV1] = useState('');
+    const [filterDraftV2, setFilterDraftV2] = useState('');
+    const filterPopRef = useRef<HTMLDivElement>(null);
+
+    const [showSortModal, setShowSortModal] = useState(false);
+    const [sortColIdx, setSortColIdx] = useState(0);
+    const [sortOn, setSortOn] = useState<'value' | 'cellColor' | 'fontColor' | 'condition'>('value');
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+    const [sortTargetColor, setSortTargetColor] = useState('#e6f4ec');
+    const [sortCondOp, setSortCondOp] = useState<'contains' | 'eq' | 'gt' | 'lt'>('contains');
+    const [sortCondVal, setSortCondVal] = useState('');
+    const [sortHasHeader, setSortHasHeader] = useState(true);
 
     // Print & Page Setup state
     const [showPrintPreview, setShowPrintPreview] = useState(false);
@@ -796,13 +826,20 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         setFormulaDragStart(null);
       };
       const onWinClick = () => setContextMenu(null);
+      const onWinMouseDown = (e: MouseEvent) => {
+        if (activeFilterCol && filterPopRef.current && !filterPopRef.current.contains(e.target as Node)) {
+          setActiveFilterCol(null);
+        }
+      };
       window.addEventListener('mouseup', onWinMouseUp);
       window.addEventListener('click', onWinClick);
+      window.addEventListener('mousedown', onWinMouseDown);
       return () => {
         window.removeEventListener('mouseup', onWinMouseUp);
         window.removeEventListener('click', onWinClick);
+        window.removeEventListener('mousedown', onWinMouseDown);
       };
-    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd, activeSheetIdx, isDraggingGrid, isDraggingColHdr, isDraggingRowHdr, isFormatPainting, copiedFormat]);
+    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd, activeSheetIdx, isDraggingGrid, isDraggingColHdr, isDraggingRowHdr, isFormatPainting, copiedFormat, activeFilterCol]);
 
     useEffect(() => {
       const nums = selectedKeys
@@ -837,9 +874,60 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         showHeadings,
         showFormulasMode,
         freezeTopRow,
+        autoFilterEnabled,
         orientation: excelOrientation,
       });
-    }, [currentCell, activeSheet, showGridlines, showFormulaBar, showHeadings, showFormulasMode, freezeTopRow, excelOrientation]);
+    }, [currentCell, activeSheet, showGridlines, showFormulaBar, showHeadings, showFormulasMode, freezeTopRow, autoFilterEnabled, excelOrientation]);
+
+    const filteredHiddenRows = useMemo(() => {
+      const hidden = new Set<number>();
+      const activeCols = Object.entries(columnFilters);
+      if (activeCols.length === 0) return hidden;
+      for (const r of ROWS) {
+        if (r === 1) continue;
+        for (const [colStr, flt] of activeCols) {
+          const cIdx = Number(colStr);
+          const cell = activeSheet.cells[cellKey(COLS[cIdx], r)];
+          const disp = cell ? formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat) : '';
+          if (flt.selectedValues && !flt.selectedValues.includes(disp)) {
+            hidden.add(r);
+            break;
+          }
+          if (flt.color !== undefined) {
+            const bg = cell?.bg || 'none';
+            if (bg.toLowerCase() !== flt.color.toLowerCase()) {
+              hidden.add(r);
+              break;
+            }
+          }
+          if (flt.condOp && flt.condOp !== 'none') {
+            const v1 = flt.condVal1 || '';
+            const v2 = flt.condVal2 || '';
+            const nDisp = toNumber(disp);
+            const n1 = toNumber(v1);
+            const n2 = toNumber(v2);
+            let ok = true;
+            if (flt.condOp === 'empty') ok = disp.trim() === '';
+            else if (flt.condOp === 'notEmpty') ok = disp.trim() !== '';
+            else if (flt.condOp === 'eq') ok = disp.toLowerCase() === v1.toLowerCase();
+            else if (flt.condOp === 'neq') ok = disp.toLowerCase() !== v1.toLowerCase();
+            else if (flt.condOp === 'contains') ok = disp.toLowerCase().includes(v1.toLowerCase());
+            else if (flt.condOp === 'gt') ok = !Number.isNaN(nDisp) && !Number.isNaN(n1) && nDisp > n1;
+            else if (flt.condOp === 'lt') ok = !Number.isNaN(nDisp) && !Number.isNaN(n1) && nDisp < n1;
+            else if (flt.condOp === 'between') {
+              const lo = Math.min(n1, n2);
+              const hi = Math.max(n1, n2);
+              ok = !Number.isNaN(nDisp) && !Number.isNaN(lo) && !Number.isNaN(hi) && nDisp >= lo && nDisp <= hi;
+            }
+            if (!ok) {
+              hidden.add(r);
+              break;
+            }
+          }
+        }
+      }
+      return hidden;
+    }, [activeSheet, columnFilters]);
 
     const commitSheets = (updater: (prev: SheetData[]) => SheetData[]) => {
       setSheets((prev) => {
@@ -1129,16 +1217,16 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       scrollCellIntoView(nextKey);
     };
 
-    const sortColumn = (asc: boolean) => {
+    const sortColumn = (asc: boolean, colOverride?: number) => {
       const p = parseRef(selectedCell);
-      if (!p) return;
-      const colChar = COLS[p.col];
+      const colIdx = colOverride ?? p?.col ?? 0;
+      const colChar = COLS[colIdx];
       const rowNums = ROWS.filter((r) => r > 1 && (activeSheet.cells[cellKey(colChar, r)]?.raw || '') !== '');
       const sorted = [...rowNums].sort((ra, rb) => {
         const va = evalFormula(activeSheet.cells[cellKey(colChar, ra)]?.raw || '', activeSheet.cells);
         const vb = evalFormula(activeSheet.cells[cellKey(colChar, rb)]?.raw || '', activeSheet.cells);
-        const na = Number(va);
-        const nb = Number(vb);
+        const na = toNumber(va);
+        const nb = toNumber(vb);
         if (!Number.isNaN(na) && !Number.isNaN(nb)) return asc ? na - nb : nb - na;
         return asc ? va.localeCompare(vb) : vb.localeCompare(va);
       });
@@ -1157,6 +1245,78 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           return { ...s, cells: nextCells };
         })
       );
+    };
+
+    const applyCustomSort = () => {
+      const colChar = COLS[sortColIdx];
+      const startRow = sortHasHeader ? 2 : 1;
+      const rowNums = ROWS.filter((r) => r >= startRow && COLS.some((c) => (activeSheet.cells[cellKey(c, r)]?.raw || '') !== '' || activeSheet.cells[cellKey(c, r)]?.bg));
+      const sorted = [...rowNums].sort((ra, rb) => {
+        const ca = activeSheet.cells[cellKey(colChar, ra)];
+        const cb = activeSheet.cells[cellKey(colChar, rb)];
+        if (sortOn === 'cellColor') {
+          const ma = (ca?.bg || '').toLowerCase() === sortTargetColor.toLowerCase() ? 0 : 1;
+          const mb = (cb?.bg || '').toLowerCase() === sortTargetColor.toLowerCase() ? 0 : 1;
+          return sortOrder === 'asc' ? ma - mb : mb - ma;
+        }
+        if (sortOn === 'fontColor') {
+          const ma = (ca?.color || '').toLowerCase() === sortTargetColor.toLowerCase() ? 0 : 1;
+          const mb = (cb?.color || '').toLowerCase() === sortTargetColor.toLowerCase() ? 0 : 1;
+          return sortOrder === 'asc' ? ma - mb : mb - ma;
+        }
+        const va = evalFormula(ca?.raw || '', activeSheet.cells);
+        const vb = evalFormula(cb?.raw || '', activeSheet.cells);
+        if (sortOn === 'condition') {
+          const testCond = (v: string) => {
+            const nv = toNumber(v);
+            const nc = toNumber(sortCondVal);
+            if (sortCondOp === 'eq') return v.toLowerCase() === sortCondVal.toLowerCase();
+            if (sortCondOp === 'gt') return !Number.isNaN(nv) && !Number.isNaN(nc) && nv > nc;
+            if (sortCondOp === 'lt') return !Number.isNaN(nv) && !Number.isNaN(nc) && nv < nc;
+            return v.toLowerCase().includes(sortCondVal.toLowerCase());
+          };
+          const ma = testCond(va) ? 0 : 1;
+          const mb = testCond(vb) ? 0 : 1;
+          if (ma !== mb) return sortOrder === 'asc' ? ma - mb : mb - ma;
+        }
+        const na = toNumber(va);
+        const nb = toNumber(vb);
+        if (!Number.isNaN(na) && !Number.isNaN(nb)) return sortOrder === 'asc' ? na - nb : nb - na;
+        return sortOrder === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+      });
+      commitSheets((prev) =>
+        prev.map((s, idx) => {
+          if (idx !== activeSheetIdx) return s;
+          const nextCells = { ...s.cells };
+          rowNums.forEach((origRow, idxPos) => {
+            const srcRow = sorted[idxPos];
+            COLS.forEach((c) => {
+              const srcCell = s.cells[cellKey(c, srcRow)];
+              if (srcCell) nextCells[cellKey(c, origRow)] = { ...srcCell };
+              else delete nextCells[cellKey(c, origRow)];
+            });
+          });
+          return { ...s, cells: nextCells };
+        })
+      );
+      setShowSortModal(false);
+    };
+
+    const openColumnFilterPopover = (colIdx: number, e: React.MouseEvent<HTMLElement>) => {
+      e.stopPropagation();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const existing = columnFilters[colIdx];
+      setFilterSearch('');
+      setFilterDraftVals(existing?.selectedValues);
+      setFilterDraftColor(existing?.color);
+      setFilterDraftOp(existing?.condOp || 'none');
+      setFilterDraftV1(existing?.condVal1 || '');
+      setFilterDraftV2(existing?.condVal2 || '');
+      setActiveFilterCol({
+        colIdx,
+        x: Math.min(rect.left, window.innerWidth - 280),
+        y: Math.min(rect.bottom + 4, window.innerHeight - 360),
+      });
     };
 
     useImperativeHandle(ref, () => ({
@@ -1318,6 +1478,23 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         }
         if (cmd === 'sortAsc') return sortColumn(true);
         if (cmd === 'sortDesc') return sortColumn(false);
+        if (cmd === 'openSortModal') {
+          const p = parseRef(selectedCell);
+          if (p) setSortColIdx(p.col);
+          setShowSortModal(true);
+          return;
+        }
+        if (cmd === 'toggleAutoFilter') {
+          setAutoFilterEnabled((v) => {
+            if (v) setColumnFilters({});
+            return !v;
+          });
+          return;
+        }
+        if (cmd === 'clearFilters') {
+          setColumnFilters({});
+          return;
+        }
         if (cmd === 'toggleGridlines') return setShowGridlines((v) => !v);
         if (cmd === 'toggleFormulaBar') return setShowFormulaBar((v) => !v);
         if (cmd === 'toggleHeadings') return setShowHeadings((v) => !v);
@@ -1765,6 +1942,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             )}
             <tbody>
               {ROWS.map((r) => {
+                if (filteredHiddenRows.has(r)) return null;
                 const isRowActive = r >= selectionBounds.minR && r <= selectionBounds.maxR;
                 return (
                 <tr key={r}>
@@ -1979,6 +2157,16 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                         {isMBottom && <span className="cusc-ants-bottom" />}
                         {isMLeft && <span className="cusc-ants-left" />}
                         {isMRight && <span className="cusc-ants-right" />}
+                        {autoFilterEnabled && r === 1 && !isEditing && (display !== '' || columnFilters[cIdx]) && (
+                          <button
+                            type="button"
+                            className={`cusc-filter-btn ${columnFilters[cIdx] ? 'active' : ''}`}
+                            title={lang === 'vi' ? 'Lọc & Sắp xếp cột này' : 'Filter & Sort Column'}
+                            onMouseDown={(e) => openColumnFilterPopover(cIdx, e)}
+                          >
+                            ▾
+                          </button>
+                        )}
                         {rangeEnd === key && !isEditing && (
                           <div
                             className="cusc-fill-handle"
@@ -2066,6 +2254,214 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             <button className="cusc-context-item" onClick={() => { const note = window.prompt(lang === 'vi' ? 'Ghi chú cho ô này:' : 'Cell Note:', currentCell.note || ''); if (note !== null) updateSingleCell(selectedCell, { note }); setContextMenu(null); }}>
               <span>💬 {lang === 'vi' ? 'Thêm / Sửa ghi chú (Cell Note)' : 'Insert / Edit Note'}</span>
             </button>
+          </div>
+        )}
+
+        {activeFilterCol && (() => {
+          const { colIdx, x, y } = activeFilterCol;
+          const colChar = COLS[colIdx];
+          const uniqueValsMap = new Map<string, number>();
+          const uniqueColors = new Set<string>();
+          for (const r of ROWS) {
+            if (r === 1) continue;
+            const c = activeSheet.cells[cellKey(colChar, r)];
+            if (!c && !ROWS.some((rr) => rr === r && COLS.some((cc) => activeSheet.cells[cellKey(cc, rr)]?.raw))) continue;
+            const v = c ? formatCellValue(evalFormula(c.raw, activeSheet.cells), c.numberFormat) : '';
+            if (v !== '' || c?.bg) {
+              uniqueValsMap.set(v, (uniqueValsMap.get(v) || 0) + 1);
+              uniqueColors.add(c?.bg || 'none');
+            }
+          }
+          const allVals = Array.from(uniqueValsMap.keys());
+          const visibleVals = allVals.filter((v) => v.toLowerCase().includes(filterSearch.toLowerCase()));
+          const curSelected = filterDraftVals ?? allVals;
+
+          return (
+            <div ref={filterPopRef} className="cusc-filter-popover" style={{ left: x, top: y }} onMouseDown={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
+                <span>{lang === 'vi' ? `Lọc cột ${colChar}` : `Filter Column ${colChar}`}</span>
+                <button className="cusc-btn compact" onClick={() => setActiveFilterCol(null)}>✕</button>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="cusc-btn compact" style={{ flex: 1 }} onClick={() => { sortColumn(true, colIdx); setActiveFilterCol(null); }}>A → Z</button>
+                <button className="cusc-btn compact" style={{ flex: 1 }} onClick={() => { sortColumn(false, colIdx); setActiveFilterCol(null); }}>Z → A</button>
+              </div>
+              {uniqueColors.size > 0 && (
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{lang === 'vi' ? 'Lọc theo màu (Color):' : 'Filter by Color:'}</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    <button
+                      className={`cusc-btn compact ${filterDraftColor === undefined ? 'active-fmt' : ''}`}
+                      onClick={() => setFilterDraftColor(undefined)}
+                    >
+                      All
+                    </button>
+                    {Array.from(uniqueColors).map((clr) => (
+                      <button
+                        key={clr}
+                        className={`cusc-btn compact ${filterDraftColor === clr ? 'active-fmt' : ''}`}
+                        onClick={() => setFilterDraftColor(clr)}
+                        title={clr === 'none' ? 'No Fill' : clr}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <span style={{ width: 12, height: 12, borderRadius: 2, border: '1px solid #999', background: clr === 'none' ? '#fff' : clr }} />
+                        {clr === 'none' ? 'No Fill' : ''}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>{lang === 'vi' ? 'Lọc theo điều kiện:' : 'Filter by Condition:'}</div>
+                <select className="cusc-select" style={{ width: '100%', marginBottom: 4 }} value={filterDraftOp} onChange={(e) => setFilterDraftOp(e.target.value as typeof filterDraftOp)}>
+                  <option value="none">{lang === 'vi' ? '-- Không dùng điều kiện --' : '-- None --'}</option>
+                  <option value="contains">{lang === 'vi' ? 'Chứa (Contains)' : 'Contains'}</option>
+                  <option value="eq">{lang === 'vi' ? 'Bằng (=)' : 'Equals'}</option>
+                  <option value="neq">{lang === 'vi' ? 'Khác (≠)' : 'Not Equals'}</option>
+                  <option value="gt">{lang === 'vi' ? 'Lớn hơn (>)' : 'Greater Than (>)'}</option>
+                  <option value="lt">{lang === 'vi' ? 'Nhỏ hơn (<)' : 'Less Than (<)'}</option>
+                  <option value="between">{lang === 'vi' ? 'Trong khoảng (Between)' : 'Between'}</option>
+                  <option value="empty">{lang === 'vi' ? 'Ô trống (Empty)' : 'Is Empty'}</option>
+                  <option value="notEmpty">{lang === 'vi' ? 'Không trống' : 'Is Not Empty'}</option>
+                </select>
+                {filterDraftOp !== 'none' && filterDraftOp !== 'empty' && filterDraftOp !== 'notEmpty' && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input className="cusc-formula-input" style={{ flex: 1 }} placeholder={lang === 'vi' ? 'Giá trị...' : 'Value...'} value={filterDraftV1} onChange={(e) => setFilterDraftV1(e.target.value)} />
+                    {filterDraftOp === 'between' && (
+                      <input className="cusc-formula-input" style={{ flex: 1 }} placeholder={lang === 'vi' ? 'Đến...' : 'And...'} value={filterDraftV2} onChange={(e) => setFilterDraftV2(e.target.value)} />
+                    )}
+                  </div>
+                )}
+              </div>
+              <div>
+                <input
+                  className="cusc-formula-input"
+                  style={{ width: '100%', marginBottom: 4 }}
+                  placeholder={lang === 'vi' ? 'Tìm giá trị...' : 'Search values...'}
+                  value={filterSearch}
+                  onChange={(e) => setFilterSearch(e.target.value)}
+                />
+                <div style={{ maxHeight: 130, overflowY: 'auto', border: '1px solid #e5e7eb', borderRadius: 4, padding: 4 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px', fontWeight: 600 }}>
+                    <input
+                      type="checkbox"
+                      checked={curSelected.length === allVals.length}
+                      onChange={(e) => setFilterDraftVals(e.target.checked ? undefined : [])}
+                    />
+                    (Select All)
+                  </label>
+                  {visibleVals.map((v) => (
+                    <label key={v} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px' }}>
+                      <input
+                        type="checkbox"
+                        checked={curSelected.includes(v)}
+                        onChange={(e) => {
+                          const next = e.target.checked ? [...curSelected, v] : curSelected.filter((x) => x !== v);
+                          setFilterDraftVals(next.length === allVals.length ? undefined : next);
+                        }}
+                      />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v || '(Blanks)'}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                <button
+                  className="cusc-btn compact"
+                  onClick={() => {
+                    setColumnFilters((prev) => {
+                      const next = { ...prev };
+                      delete next[colIdx];
+                      return next;
+                    });
+                    setActiveFilterCol(null);
+                  }}
+                >
+                  {lang === 'vi' ? 'Xóa lọc' : 'Clear'}
+                </button>
+                <button
+                  className="cusc-btn compact primary"
+                  onClick={() => {
+                    setColumnFilters((prev) => {
+                      const next = { ...prev };
+                      if (filterDraftVals === undefined && filterDraftColor === undefined && filterDraftOp === 'none') {
+                        delete next[colIdx];
+                      } else {
+                        next[colIdx] = {
+                          selectedValues: filterDraftVals,
+                          color: filterDraftColor,
+                          condOp: filterDraftOp,
+                          condVal1: filterDraftV1,
+                          condVal2: filterDraftV2,
+                        };
+                      }
+                      return next;
+                    });
+                    setActiveFilterCol(null);
+                  }}
+                >
+                  OK
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {showSortModal && (
+          <div className="cusc-modal-backdrop" onClick={() => setShowSortModal(false)}>
+            <div className="cusc-modal" style={{ width: 440, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }} onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ margin: 0 }}>{lang === 'vi' ? 'Sắp xếp nâng cao (Sort)' : 'Custom Sort'}</h3>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Cột sắp xếp (Column):' : 'Sort by Column:'}</span>
+                <select className="cusc-select" value={sortColIdx} onChange={(e) => setSortColIdx(Number(e.target.value))}>
+                  {COLS.map((c, idx) => {
+                    const hdr = activeSheet.cells[cellKey(c, 1)]?.raw;
+                    return <option key={c} value={idx}>{hdr ? `${c} (${hdr})` : `Column ${c}`}</option>;
+                  })}
+                </select>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Sắp xếp theo (Sort On):' : 'Sort On:'}</span>
+                <select className="cusc-select" value={sortOn} onChange={(e) => setSortOn(e.target.value as typeof sortOn)}>
+                  <option value="value">{lang === 'vi' ? 'Giá trị ô (Values)' : 'Cell Values'}</option>
+                  <option value="cellColor">{lang === 'vi' ? 'Màu nền ô (Cell Color)' : 'Cell Color'}</option>
+                  <option value="fontColor">{lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color'}</option>
+                  <option value="condition">{lang === 'vi' ? 'Điều kiện (Condition)' : 'Condition'}</option>
+                </select>
+              </label>
+              {(sortOn === 'cellColor' || sortOn === 'fontColor') && (
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{lang === 'vi' ? 'Chọn màu ưu tiên:' : 'Target Color:'}</span>
+                  <input type="color" value={sortTargetColor} onChange={(e) => setSortTargetColor(e.target.value)} />
+                </label>
+              )}
+              {sortOn === 'condition' && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <select className="cusc-select" value={sortCondOp} onChange={(e) => setSortCondOp(e.target.value as typeof sortCondOp)}>
+                    <option value="contains">Contains</option>
+                    <option value="eq">Equals</option>
+                    <option value="gt">Greater Than</option>
+                    <option value="lt">Less Than</option>
+                  </select>
+                  <input className="cusc-formula-input" style={{ flex: 1 }} value={sortCondVal} onChange={(e) => setSortCondVal(e.target.value)} placeholder="Value..." />
+                </div>
+              )}
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{lang === 'vi' ? 'Thứ tự (Order):' : 'Order:'}</span>
+                <select className="cusc-select" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}>
+                  <option value="asc">{sortOn === 'value' ? 'A → Z / Nhỏ → Lớn' : 'On Top (Lên đầu)'}</option>
+                  <option value="desc">{sortOn === 'value' ? 'Z → A / Lớn → Nhỏ' : 'On Bottom (Xuống cuối)'}</option>
+                </select>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input type="checkbox" checked={sortHasHeader} onChange={(e) => setSortHasHeader(e.target.checked)} />
+                {lang === 'vi' ? 'Dữ liệu có dòng tiêu đề (Dòng 1)' : 'My data has headers (Row 1)'}
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+                <button className="cusc-btn" onClick={() => setShowSortModal(false)}>Cancel</button>
+                <button className="cusc-btn primary" onClick={applyCustomSort}>OK</button>
+              </div>
+            </div>
           </div>
         )}
 

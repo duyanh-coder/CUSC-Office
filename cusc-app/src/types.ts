@@ -144,5 +144,6 @@ export interface ExcelUiState {
   showHeadings: boolean;
   showFormulasMode: boolean;
   freezeTopRow: boolean;
+  autoFilterEnabled: boolean;
   orientation: 'portrait' | 'landscape';
 }
