@@ -93,6 +93,7 @@ export const App: React.FC = () => {
     underline: false,
     strike: false,
   });
+  const [formatPainterActive, setFormatPainterActive] = useState(false);
   const [statusText, setStatusText] = useState('Ready');
   const [isWinMaximized, setIsWinMaximized] = useState(false);
   const [showNewTemplateModal, setShowNewTemplateModal] = useState(false);
@@ -437,6 +438,7 @@ export const App: React.FC = () => {
           activeTab={activeRibbonTab}
           wordContext={currentTab.module === 'word' ? wordContext : 'none'}
           selectionFormat={selectionFormat}
+          formatPainterActive={formatPainterActive}
           onSelectTab={handleRibbonSelect}
           onCommand={handleCommand}
         />
@@ -476,6 +478,7 @@ export const App: React.FC = () => {
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
                 onContextChange={(ctx) => activeId === tab.id && handleWordContextChange(ctx)}
                 onSelectionFormatChange={(fmt) => activeId === tab.id && setSelectionFormat(fmt)}
+                onFormatPainterChange={(active) => activeId === tab.id && setFormatPainterActive(active)}
                 onDirty={() => markDirty(tab.id)}
                 onSaved={() => markSaved(tab.id)}
               />
@@ -488,6 +491,7 @@ export const App: React.FC = () => {
                 docTitle={tab.title}
                 lang={lang}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
+                onFormatPainterChange={(active) => activeId === tab.id && setFormatPainterActive(active)}
                 onDirty={() => markDirty(tab.id)}
                 onSaved={() => markSaved(tab.id)}
               />
@@ -499,6 +503,7 @@ export const App: React.FC = () => {
                 }}
                 docTitle={tab.title}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
+                onFormatPainterChange={(active) => activeId === tab.id && setFormatPainterActive(active)}
               />
             )}
           </div>

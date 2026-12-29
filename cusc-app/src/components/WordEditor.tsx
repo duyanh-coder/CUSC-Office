@@ -19,6 +19,7 @@ interface WordEditorProps {
   onStatsChange: (stats: string) => void;
   onContextChange?: (ctx: WordContextType) => void;
   onSelectionFormatChange?: (fmt: SelectionFormatState) => void;
+  onFormatPainterChange?: (active: boolean) => void;
   onDirty?: () => void;
   onSaved?: () => void;
 }
@@ -49,7 +50,7 @@ const MARGIN_PX: Record<WordPageSettings['margins'], string> = {
 const SYMBOLS = ['©', '®', '™', '₫', '€', '£', '±', '×', '÷', '≤', '≥', '≠', '→', '★', '✓'];
 
 export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
-  ({ docTitle, lang, initialHtml, defaultOptions, onStatsChange, onContextChange, onSelectionFormatChange, onDirty, onSaved }, ref) => {
+  ({ docTitle, lang, initialHtml, defaultOptions, onStatsChange, onContextChange, onSelectionFormatChange, onFormatPainterChange, onDirty, onSaved }, ref) => {
     const t = createTranslator(lang);
     const activeCellRef = useRef<HTMLTableCellElement | null>(null);
     const activeImgRef = useRef<HTMLImageElement | null>(null);
@@ -391,6 +392,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     if (copiedStyle.underline !== document.queryCommandState('underline')) document.execCommand('underline');
     if (copiedStyle.foreColor) document.execCommand('foreColor', false, copiedStyle.foreColor);
     setCopiedStyle(null);
+    onFormatPainterChange?.(false);
     detectSelectionFormat();
     pushHistory();
     onDirty?.();
@@ -727,6 +729,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               underline: document.queryCommandState('underline'),
               foreColor: document.queryCommandValue('foreColor') || '#1f1f1f',
             });
+            onFormatPainterChange?.(true);
           } else {
             applyCopiedStyleToSelection();
           }
@@ -1346,7 +1349,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             )}
             <div
               ref={editorRef}
-              className={`cusc-word-page ${settings.viewMode === 'outline' ? 'view-outline' : ''}`}
+              className={`cusc-word-page ${settings.viewMode === 'outline' ? 'view-outline' : ''} ${copiedStyle ? 'format-painting' : ''}`}
               contentEditable={!isReadMode}
               spellCheck={spellCheck}
               suppressContentEditableWarning

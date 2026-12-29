@@ -1292,8 +1292,15 @@ html, body, #root {
   position: sticky;
   top: 0;
   z-index: 2;
+  cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.cusc-excel-table th.hdr-active {
+  background: #d6ede0;
+  color: #107c41;
+  font-weight: 700;
 }
 
 .cusc-excel-table th.row-hdr {
@@ -1315,13 +1322,21 @@ html, body, #root {
 }
 
 .cusc-excel-table td.selected {
-  outline: 2px solid var(--excel-accent);
-  outline-offset: -2px;
-  background: #f2fbf6;
+  background: #ffffff;
 }
 
 .cusc-excel-table td.in-range {
   background: #e6f4ec;
+}
+
+.cusc-excel-table.format-painting,
+.cusc-excel-table.format-painting td,
+.cusc-excel-table.format-painting th,
+.cusc-word-page.format-painting,
+.cusc-word-page.format-painting *,
+.cusc-ppt-slide.format-painting,
+.cusc-ppt-slide.format-painting * {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%23107c41' stroke='%23ffffff' stroke-width='1.5'><path d='M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z'/><path d='M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7'/></svg>") 2 18, crosshair !important;
 }
 
 .cusc-excel-table td.fill-preview {

@@ -10,6 +10,7 @@ interface RibbonProps {
   activeTab: string;
   wordContext?: WordContextType;
   selectionFormat?: SelectionFormatState;
+  formatPainterActive?: boolean;
   onSelectTab: (tabId: string) => void;
   onCommand: (cmd: string, value?: string) => void;
 }
@@ -497,6 +498,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   activeTab,
   wordContext = 'none',
   selectionFormat = { fontName: 'Calibri', fontSize: '3', bold: false, italic: false, underline: false, strike: false },
+  formatPainterActive = false,
   onSelectTab,
   onCommand,
 }) => {
@@ -582,7 +584,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                       <FluentIcon name="copy" size={16} />
                     </button>
                   </div>
-                  <button className="cusc-btn large" onClick={() => onCommand('formatPainter')} {...tip(t('cmd.painter'), t('tip.painter'))}>
+                  <button className={`cusc-btn large ${formatPainterActive ? 'active-fmt' : ''}`} onClick={() => onCommand('formatPainter')} {...tip(t('cmd.painter'), t('tip.painter'))}>
                     <FluentIcon name="paintbrush" size={20} />
                     <span>{t('cmd.painter')}</span>
                   </button>
@@ -729,7 +731,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('cutCells')} {...tip(lang === 'vi' ? 'Cắt' : 'Cut', undefined, 'Ctrl+X')}>✂ {lang === 'vi' ? 'Cắt' : 'Cut'}</button>
                     <button className="cusc-btn compact" onClick={() => onCommand('copyCells')} {...tip(lang === 'vi' ? 'Sao chép' : 'Copy', undefined, 'Ctrl+C')}><FluentIcon name="copy" size={14} /> {lang === 'vi' ? 'Chép' : 'Copy'}</button>
                   </div>
-                  <button className="cusc-btn large" onClick={() => onCommand('formatPainter')} {...tip('Format Painter', lang === 'vi' ? 'Sao chép định dạng ô' : 'Copy formatting from selected cell')}>
+                  <button className={`cusc-btn large ${formatPainterActive ? 'active-fmt' : ''}`} onClick={() => onCommand('formatPainter')} {...tip('Format Painter', lang === 'vi' ? 'Sao chép định dạng ô' : 'Copy formatting from selected cell')}>
                     <FluentIcon name="paintbrush" size={18} />
                     <span>Format Paint</span>
                   </button>
@@ -1022,7 +1024,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     {grp.items.map((item) => (
                       <button
                         key={item.id}
-                        className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.large ? 'large' : ''} ${item.compact ? 'compact' : ''}`}
+                        className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.large ? 'large' : ''} ${item.compact ? 'compact' : ''} ${item.command === 'formatPainter' && formatPainterActive ? 'active-fmt' : ''}`}
                         onClick={() => item.command && onCommand(item.command, item.value)}
                         {...tip(item.tooltipTitle || item.label, item.tooltipDesc, item.shortcut)}
                       >

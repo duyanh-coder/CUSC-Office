@@ -10,6 +10,7 @@ export interface PowerPointEditorHandle {
 interface PowerPointEditorProps {
   docTitle: string;
   onStatsChange: (stats: string) => void;
+  onFormatPainterChange?: (active: boolean) => void;
 }
 
 function escapeXml(str: string) {
@@ -17,7 +18,7 @@ function escapeXml(str: string) {
 }
 
 export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPointEditorProps>(
-  ({ docTitle, onStatsChange }, ref) => {
+  ({ docTitle, onStatsChange, onFormatPainterChange }, ref) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [slides, setSlides] = useState<SlideItem[]>([
       {
@@ -152,9 +153,11 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
         if (cmd === 'formatPainter') {
           if (!copiedSlideFmt) {
             setCopiedSlideFmt({ theme: current.theme, layout: current.layout });
+            onFormatPainterChange?.(true);
           } else {
             updateCurrent({ theme: copiedSlideFmt.theme, layout: copiedSlideFmt.layout });
             setCopiedSlideFmt(null);
+            onFormatPainterChange?.(false);
           }
           return;
         }
@@ -246,7 +249,7 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
         </div>
         <div className="cusc-ppt-stage">
           <div className="cusc-ppt-canvas-wrap">
-            <div className={`cusc-ppt-slide slide-${current.theme}`}>
+            <div className={`cusc-ppt-slide slide-${current.theme} ${copiedSlideFmt ? 'format-painting' : ''}`}>
               <input
                 value={current.title}
                 onChange={(e) => updateCurrent({ title: e.target.value })}

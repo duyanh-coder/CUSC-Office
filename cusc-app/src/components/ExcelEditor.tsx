@@ -13,6 +13,7 @@ interface ExcelEditorProps {
   docTitle: string;
   lang: Lang;
   onStatsChange: (stats: string) => void;
+  onFormatPainterChange?: (active: boolean) => void;
   onDirty?: () => void;
   onSaved?: () => void;
 }
@@ -308,7 +309,7 @@ function formatCellValue(val: string, fmt?: SheetCell['numberFormat']): string {
 }
 
 export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>(
-  ({ docTitle, lang, onStatsChange, onDirty, onSaved }, ref) => {
+  ({ docTitle, lang, onStatsChange, onFormatPainterChange, onDirty, onSaved }, ref) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const gridWrapRef = useRef<HTMLDivElement>(null);
 
@@ -354,6 +355,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const [printArea, setPrintArea] = useState<string | null>(null);
     const [copiedFormat, setCopiedFormat] = useState<Omit<SheetCell, 'raw' | 'note'> | null>(null);
     const [isFormatPainting, setIsFormatPainting] = useState(false);
+    const [isDraggingColHdr, setIsDraggingColHdr] = useState(false);
+    const [isDraggingRowHdr, setIsDraggingRowHdr] = useState(false);
     const [cellClipboard, setCellClipboard] = useState<{
       minC: number;
       minR: number;
@@ -428,6 +431,17 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
     const selectedKeys = useMemo(() => expandRange(selectedCell, rangeEnd), [selectedCell, rangeEnd]);
     const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
+    const selectionBounds = useMemo(() => {
+      const sP = parseRef(selectedCell);
+      const eP = parseRef(rangeEnd);
+      if (!sP || !eP) return { minC: 0, maxC: 0, minR: 1, maxR: 1 };
+      return {
+        minC: Math.min(sP.col, eP.col),
+        maxC: Math.max(sP.col, eP.col),
+        minR: Math.min(sP.row, eP.row),
+        maxR: Math.max(sP.row, eP.row),
+      };
+    }, [selectedCell, rangeEnd]);
 
     const activeFormulaStr = editingCell ? editDraft : currentCell.raw;
     const isEditingFormula = (formulaFocused || Boolean(editingCell)) && activeFormulaStr.startsWith('=');
@@ -699,10 +713,12 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         const { raw: _r, note: _n, ...fmt } = currentCell;
         setCopiedFormat(fmt);
         setIsFormatPainting(true);
+        onFormatPainterChange?.(true);
       } else {
         updateSelectionCells(copiedFormat);
         setIsFormatPainting(false);
         setCopiedFormat(null);
+        onFormatPainterChange?.(false);
       }
     };
 
@@ -711,12 +727,15 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         if (isFillDragging && fillEndCell) {
           applyAutoFill(fillEndCell);
         }
-        if (isDraggingGrid && isFormatPainting && copiedFormat) {
+        if ((isDraggingGrid || isDraggingColHdr || isDraggingRowHdr) && isFormatPainting && copiedFormat) {
           updateSelectionCells(copiedFormat);
           setIsFormatPainting(false);
           setCopiedFormat(null);
+          onFormatPainterChange?.(false);
         }
         setIsDraggingGrid(false);
+        setIsDraggingColHdr(false);
+        setIsDraggingRowHdr(false);
         setIsFillDragging(false);
         setFillEndCell(null);
         setFormulaDragStart(null);
@@ -728,7 +747,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         window.removeEventListener('mouseup', onWinMouseUp);
         window.removeEventListener('click', onWinClick);
       };
-    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd, activeSheetIdx, isDraggingGrid, isFormatPainting, copiedFormat]);
+    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd, activeSheetIdx, isDraggingGrid, isDraggingColHdr, isDraggingRowHdr, isFormatPainting, copiedFormat]);
 
     useEffect(() => {
       const nums = selectedKeys
@@ -1287,6 +1306,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             e.preventDefault();
             setIsFormatPainting(false);
             setCopiedFormat(null);
+            onFormatPainterChange?.(false);
             return;
           }
           if (e.ctrlKey || e.metaKey) {
@@ -1476,24 +1496,86 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           }}
         >
           <table
-            className={`cusc-excel-table ${showGridlines ? '' : 'no-gridlines'}`}
+            className={`cusc-excel-table ${showGridlines ? '' : 'no-gridlines'} ${isFormatPainting ? 'format-painting' : ''}`}
             style={{ zoom: `${zoom}%` }}
           >
             {showHeadings && (
               <thead>
                 <tr>
-                  <th className="row-hdr"></th>
-                  {COLS.map((c) => (
-                    <th key={c}>{c}</th>
-                  ))}
+                  <th
+                    className="row-hdr"
+                    title={lang === 'vi' ? 'Chọn tất cả' : 'Select All'}
+                    onMouseDown={(e) => {
+                      if (e.button !== 0) return;
+                      setSelectedCell('A1');
+                      setRangeEnd(`${COLS[COLS.length - 1]}${ROWS.length}`);
+                      setEditingCell(null);
+                      wrapRef.current?.focus({ preventScroll: true });
+                    }}
+                  />
+                  {COLS.map((c, cIdx) => {
+                    const isColActive = cIdx >= selectionBounds.minC && cIdx <= selectionBounds.maxC;
+                    return (
+                      <th
+                        key={c}
+                        className={isColActive ? 'hdr-active' : undefined}
+                        onMouseDown={(e) => {
+                          if (e.button !== 0) return;
+                          if (e.shiftKey) {
+                            const sP = parseRef(selectedCell);
+                            const startCol = sP ? COLS[sP.col] : c;
+                            setSelectedCell(`${startCol}1`);
+                            setRangeEnd(`${c}${ROWS.length}`);
+                          } else {
+                            setSelectedCell(`${c}1`);
+                            setRangeEnd(`${c}${ROWS.length}`);
+                            setIsDraggingColHdr(true);
+                          }
+                          setEditingCell(null);
+                          wrapRef.current?.focus({ preventScroll: true });
+                        }}
+                        onMouseEnter={() => {
+                          if (isDraggingColHdr) setRangeEnd(`${c}${ROWS.length}`);
+                        }}
+                      >
+                        {c}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
             )}
             <tbody>
-              {ROWS.map((r) => (
+              {ROWS.map((r) => {
+                const isRowActive = r >= selectionBounds.minR && r <= selectionBounds.maxR;
+                return (
                 <tr key={r}>
-                  {showHeadings && <th className="row-hdr">{r}</th>}
-                  {COLS.map((c) => {
+                  {showHeadings && (
+                    <th
+                      className={`row-hdr ${isRowActive ? 'hdr-active' : ''}`}
+                      onMouseDown={(e) => {
+                        if (e.button !== 0) return;
+                        if (e.shiftKey) {
+                          const sP = parseRef(selectedCell);
+                          const startRow = sP ? sP.row : r;
+                          setSelectedCell(`A${startRow}`);
+                          setRangeEnd(`${COLS[COLS.length - 1]}${r}`);
+                        } else {
+                          setSelectedCell(`A${r}`);
+                          setRangeEnd(`${COLS[COLS.length - 1]}${r}`);
+                          setIsDraggingRowHdr(true);
+                        }
+                        setEditingCell(null);
+                        wrapRef.current?.focus({ preventScroll: true });
+                      }}
+                      onMouseEnter={() => {
+                        if (isDraggingRowHdr) setRangeEnd(`${COLS[COLS.length - 1]}${r}`);
+                      }}
+                    >
+                      {r}
+                    </th>
+                  )}
+                  {COLS.map((c, cIdx) => {
                     const key = cellKey(c, r);
                     const cell = activeSheet.cells[key];
                     const isEditing = editingCell === key;
@@ -1503,12 +1585,20 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                         : formatCellValue(evalFormula(cell.raw, activeSheet.cells), cell.numberFormat)
                       : '';
                     const isNum = display !== '' && !display.startsWith('#') && !Number.isNaN(toNumber(display));
+                    const inSelection = selectedSet.has(key);
+                    const borderShadows: string[] = [];
+                    if (inSelection && !isEditing) {
+                      if (r === selectionBounds.minR) borderShadows.push('inset 0 2px 0 0 #107c41');
+                      if (r === selectionBounds.maxR) borderShadows.push('inset 0 -2px 0 0 #107c41');
+                      if (cIdx === selectionBounds.minC) borderShadows.push('inset 2px 0 0 0 #107c41');
+                      if (cIdx === selectionBounds.maxC) borderShadows.push('inset -2px 0 0 0 #107c41');
+                    }
                     return (
                       <td
                         key={key}
                         data-cell={key}
                         title={cell?.note || undefined}
-                        className={`${selectedCell === key ? 'selected' : selectedSet.has(key) ? 'in-range' : ''} ${fillPreviewKeys.has(key) ? 'fill-preview' : ''} ${formulaRefSet.has(key) ? 'ref-highlight' : ''}`}
+                        className={`${selectedCell === key ? 'selected' : inSelection ? 'in-range' : ''} ${fillPreviewKeys.has(key) ? 'fill-preview' : ''} ${formulaRefSet.has(key) ? 'ref-highlight' : ''}`}
                         style={{
                           position: freezeTopRow && r === 1 ? 'sticky' : 'relative',
                           top: freezeTopRow && r === 1 ? 24 : undefined,
@@ -1520,6 +1610,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           backgroundColor: cell?.bg || (freezeTopRow && r === 1 ? '#f8fafc' : undefined),
                           color: cell?.color || undefined,
                           border: cell?.border ? '1px solid #444' : undefined,
+                          boxShadow: borderShadows.length > 0 ? borderShadows.join(', ') : undefined,
                           whiteSpace: cell?.wrap ? 'normal' : 'nowrap',
                         }}
                         onMouseDown={(e) => {
@@ -1664,7 +1755,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     );
                   })}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
