@@ -50,9 +50,17 @@ function cellKey(col: string, row: number) {
 }
 
 function parseRef(ref: string): { col: number; row: number } | null {
-  const m = /^([A-Z]+)(\d+)$/.exec(ref.trim().toUpperCase());
+  const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(ref.trim().toUpperCase());
   if (!m) return null;
-  return { col: m[1].charCodeAt(0) - 65, row: Number(m[2]) };
+  let col = 0;
+  for (let i = 0; i < m[1].length; i++) {
+    col = col * 26 + (m[1].charCodeAt(i) - 64);
+  }
+  return { col: col - 1, row: Number(m[2]) };
+}
+
+function normalizeRef(ref: string): string {
+  return ref.replace(/\$/g, '').trim().toUpperCase();
 }
 
 function expandRange(startRef: string, endRef: string): string[] {
@@ -62,86 +70,197 @@ function expandRange(startRef: string, endRef: string): string[] {
   const keys: string[] = [];
   for (let c = Math.min(s.col, e.col); c <= Math.max(s.col, e.col); c++) {
     for (let r = Math.min(s.row, e.row); r <= Math.max(s.row, e.row); r++) {
-      keys.push(`${String.fromCharCode(65 + c)}${r}`);
+      if (c >= 0 && c < COLS.length && r >= 1 && r <= ROWS.length) {
+        keys.push(`${COLS[c]}${r}`);
+      }
     }
   }
   return keys;
 }
 
+function splitTopLevelArgs(str: string): string[] {
+  const args: string[] = [];
+  let depth = 0;
+  let inQuote: string | null = null;
+  let cur = '';
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (inQuote) {
+      cur += ch;
+      if (ch === inQuote) inQuote = null;
+    } else if (ch === '"' || ch === "'") {
+      inQuote = ch;
+      cur += ch;
+    } else if (ch === '(') {
+      depth++;
+      cur += ch;
+    } else if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+      cur += ch;
+    } else if (ch === ',' && depth === 0) {
+      args.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim() !== '' || args.length > 0) args.push(cur.trim());
+  return args;
+}
+
+function toNumber(val: string): number {
+  const cleaned = val.trim().replace(/,/g, '');
+  if (cleaned === '') return NaN;
+  return Number(cleaned);
+}
+
 function evalFormula(raw: string, cells: Record<string, SheetCell>, depth = 0): string {
-  if (!raw.startsWith('=') || depth > 10) return raw;
-  const expr = raw.slice(1).trim();
-  const upper = expr.toUpperCase();
+  if (!raw.startsWith('=') || depth > 12) return raw;
+  let expr = raw.slice(1).trim();
+  if (!expr) return '';
 
-  // Range functions: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA
-  const rangeMatch = /^(SUM|AVERAGE|AVG|MIN|MAX|COUNT|COUNTA)\(([A-Z]+\d+):([A-Z]+\d+)\)$/.exec(upper);
-  if (rangeMatch) {
-    const [, fn, sRef, eRef] = rangeMatch;
-    const keys = expandRange(sRef, eRef);
-    const nums: number[] = [];
-    let nonEmpty = 0;
-    for (const k of keys) {
-      const r = cells[k]?.raw || '';
-      if (r !== '') nonEmpty++;
-      const v = Number(evalFormula(r, cells, depth + 1));
-      if (!Number.isNaN(v) && r !== '') nums.push(v);
-    }
-    if (fn === 'COUNTA') return String(nonEmpty);
-    if (fn === 'COUNT') return String(nums.length);
-    if (nums.length === 0) return '0';
-    if (fn === 'SUM') return String(nums.reduce((a, b) => a + b, 0));
-    if (fn === 'AVERAGE' || fn === 'AVG') return String(Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2)));
-    if (fn === 'MIN') return String(Math.min(...nums));
-    if (fn === 'MAX') return String(Math.max(...nums));
+  // Auto-close missing trailing parentheses
+  const openCount = (expr.match(/\(/g) || []).length;
+  const closeCount = (expr.match(/\)/g) || []).length;
+  if (openCount > closeCount) {
+    expr += ')'.repeat(openCount - closeCount);
   }
 
-  // Math single/two arg functions: ROUND(x, n), ABS(x), SQRT(x), POWER(a, b)
-  const mathMatch = /^(ROUND|ABS|SQRT|POWER)\((.+)\)$/.exec(upper);
-  if (mathMatch) {
-    const [, fn, inner] = mathMatch;
-    const parts = inner.split(',').map((p) => Number(evalFormula('=' + p.trim(), cells, depth + 1)));
-    if (fn === 'ABS' && !Number.isNaN(parts[0])) return String(Math.abs(parts[0]));
-    if (fn === 'SQRT' && !Number.isNaN(parts[0])) return String(Number(Math.sqrt(parts[0]).toFixed(4)));
-    if (fn === 'ROUND' && !Number.isNaN(parts[0])) return String(parts[0].toFixed(Math.max(0, parts[1] || 0)));
-    if (fn === 'POWER' && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) return String(Math.pow(parts[0], parts[1]));
+  // Direct single cell reference: =A1 or =$A$1
+  if (/^\$?[A-Z]+\$?\d+$/i.test(expr)) {
+    const key = normalizeRef(expr);
+    const targetRaw = cells[key]?.raw ?? '';
+    if (targetRaw === '') return '0';
+    return evalFormula(targetRaw, cells, depth + 1);
   }
 
-  // Text functions: UPPER(A1), LOWER(A1), LEN(A1)
-  const txtMatch = /^(UPPER|LOWER|LEN)\(([A-Z]+\d+)\)$/.exec(upper);
-  if (txtMatch) {
-    const [, fn, ref] = txtMatch;
-    const val = evalFormula(cells[ref]?.raw || '', cells, depth + 1);
-    if (fn === 'UPPER') return val.toUpperCase();
-    if (fn === 'LOWER') return val.toLowerCase();
-    if (fn === 'LEN') return String(val.length);
+  // Direct quoted string
+  if (/^"[^"]*"$/.test(expr) || /^'[^']*'$/.test(expr)) {
+    return expr.slice(1, -1);
   }
 
-  // IF(A1>10, "Yes", "No")
-  const ifMatch = /^IF\(([^,]+),([^,]+),([^)]+)\)$/i.exec(expr);
-  if (ifMatch) {
-    const condRaw = ifMatch[1].trim();
-    const condResolved = condRaw.replace(/[A-Z]+\d+/gi, (ref) => {
-      const v = evalFormula(cells[ref.toUpperCase()]?.raw || '0', cells, depth + 1);
-      return Number.isNaN(Number(v)) ? `"${v}"` : v;
-    });
-    try {
-      const ok = Function(`"use strict"; return (${condResolved.replace(/(?<![<>!])=(?!=)/g, '===')})`)();
-      const chosen = (ok ? ifMatch[2] : ifMatch[3]).trim().replace(/^["']|["']$/g, '');
-      return chosen;
-    } catch {
-      return '#VALUE!';
+  // Top-level IF(cond, trueVal, falseVal)
+  const ifStart = /^IF\(([\s\S]+)\)$/i.exec(expr);
+  if (ifStart) {
+    const args = splitTopLevelArgs(ifStart[1]);
+    if (args.length >= 2) {
+      const condRaw = args[0];
+      const condResolved = condRaw.replace(/\$?[A-Z]+\$?\d+/gi, (ref) => {
+        const key = normalizeRef(ref);
+        const v = evalFormula(cells[key]?.raw || '0', cells, depth + 1);
+        const n = toNumber(v);
+        return Number.isNaN(n) ? JSON.stringify(v) : String(n);
+      });
+      try {
+        const jsCond = condResolved
+          .replace(/<>/g, '!==')
+          .replace(/(?<![<>!])=(?!=)/g, '===');
+        const ok = Function(`"use strict"; return (${jsCond})`)();
+        const chosen = (ok ? args[1] : (args[2] ?? 'FALSE')).trim();
+        if (/^["'].*["']$/.test(chosen)) return chosen.slice(1, -1);
+        return evalFormula('=' + chosen, cells, depth + 1);
+      } catch {
+        return '#VALUE!';
+      }
     }
   }
 
-  // Arithmetic expression with cell references
+  // Evaluate innermost function calls iteratively (supports nested & compound expressions like =SUM(A1:A3)+10)
+  let working = expr;
+  const fnRx = /\b(SUM|AVERAGE|AVG|MIN|MAX|COUNT|COUNTA|ROUND|ABS|SQRT|POWER|INT|MOD|UPPER|LOWER|LEN|TRIM)\(([^()]*)\)/i;
+  for (let pass = 0; pass < 20; pass++) {
+    const m = fnRx.exec(working);
+    if (!m) break;
+    const fn = m[1].toUpperCase();
+    const inner = m[2].trim();
+    const args = inner === '' ? [] : splitTopLevelArgs(inner);
+    let replacement = '0';
+
+    if (fn === 'SUM' || fn === 'AVERAGE' || fn === 'AVG' || fn === 'MIN' || fn === 'MAX' || fn === 'COUNT' || fn === 'COUNTA') {
+      const nums: number[] = [];
+      let nonEmpty = 0;
+      for (const arg of args) {
+        const rangeParts = /^\$?([A-Z]+\$?\d+):\$?([A-Z]+\$?\d+)$/i.exec(arg);
+        if (rangeParts) {
+          const keys = expandRange(rangeParts[1], rangeParts[2]);
+          for (const k of keys) {
+            const r = cells[k]?.raw || '';
+            if (r !== '') nonEmpty++;
+            const ev = evalFormula(r, cells, depth + 1);
+            const v = toNumber(ev);
+            if (!Number.isNaN(v) && r !== '') nums.push(v);
+          }
+        } else if (/^\$?[A-Z]+\$?\d+$/i.test(arg)) {
+          const k = normalizeRef(arg);
+          const r = cells[k]?.raw || '';
+          if (r !== '') nonEmpty++;
+          const ev = evalFormula(r, cells, depth + 1);
+          const v = toNumber(ev);
+          if (!Number.isNaN(v) && r !== '') nums.push(v);
+        } else {
+          const ev = evalFormula('=' + arg, cells, depth + 1);
+          const v = toNumber(ev);
+          if (ev !== '') nonEmpty++;
+          if (!Number.isNaN(v)) nums.push(v);
+        }
+      }
+      if (fn === 'COUNTA') replacement = String(nonEmpty);
+      else if (fn === 'COUNT') replacement = String(nums.length);
+      else if (nums.length === 0) replacement = '0';
+      else if (fn === 'SUM') replacement = String(nums.reduce((a, b) => a + b, 0));
+      else if (fn === 'AVERAGE' || fn === 'AVG') replacement = String(nums.reduce((a, b) => a + b, 0) / nums.length);
+      else if (fn === 'MIN') replacement = String(Math.min(...nums));
+      else if (fn === 'MAX') replacement = String(Math.max(...nums));
+    } else if (fn === 'ROUND' || fn === 'ABS' || fn === 'SQRT' || fn === 'POWER' || fn === 'INT' || fn === 'MOD') {
+      const parts = args.map((p) => toNumber(evalFormula('=' + p, cells, depth + 1)));
+      if (fn === 'ABS') replacement = !Number.isNaN(parts[0]) ? String(Math.abs(parts[0])) : '#VALUE!';
+      else if (fn === 'SQRT') replacement = !Number.isNaN(parts[0]) && parts[0] >= 0 ? String(Math.sqrt(parts[0])) : '#NUM!';
+      else if (fn === 'INT') replacement = !Number.isNaN(parts[0]) ? String(Math.floor(parts[0])) : '#VALUE!';
+      else if (fn === 'ROUND') {
+        const dec = Math.max(0, Math.trunc(parts[1] || 0));
+        const factor = Math.pow(10, dec);
+        replacement = !Number.isNaN(parts[0]) ? String(Math.round(parts[0] * factor) / factor) : '#VALUE!';
+      } else if (fn === 'POWER') {
+        replacement = !Number.isNaN(parts[0]) && !Number.isNaN(parts[1]) ? String(Math.pow(parts[0], parts[1])) : '#VALUE!';
+      } else if (fn === 'MOD') {
+        replacement = !Number.isNaN(parts[0]) && parts[1] ? String(parts[0] % parts[1]) : '#DIV/0!';
+      }
+    } else if (fn === 'UPPER' || fn === 'LOWER' || fn === 'LEN' || fn === 'TRIM') {
+      const rawArg = (args[0] || '').trim();
+      let val = rawArg;
+      if (/^\$?[A-Z]+\$?\d+$/i.test(rawArg)) {
+        val = evalFormula(cells[normalizeRef(rawArg)]?.raw || '', cells, depth + 1);
+      } else if (/^["'].*["']$/.test(rawArg)) {
+        val = rawArg.slice(1, -1);
+      }
+      if (fn === 'UPPER') return val.toUpperCase();
+      if (fn === 'LOWER') return val.toLowerCase();
+      if (fn === 'TRIM') return val.trim();
+      if (fn === 'LEN') replacement = String(val.length);
+    }
+
+    working = working.slice(0, m.index) + replacement + working.slice(m.index + m[0].length);
+  }
+
+  // Arithmetic expression with cell references (supports $A$1, %, ^)
   try {
-    const replaced = upper.replace(/[A-Z]+\d+/g, (ref) => {
-      const v = Number(evalFormula(cells[ref]?.raw || '0', cells, depth + 1));
-      return Number.isNaN(v) ? '0' : String(v);
-    });
-    if (/^[0-9+\-*/().\s]+$/.test(replaced)) {
+    const replaced = working
+      .replace(/\$?[A-Z]+\$?\d+/gi, (ref) => {
+        const key = normalizeRef(ref);
+        const ev = evalFormula(cells[key]?.raw || '0', cells, depth + 1);
+        const v = toNumber(ev);
+        return Number.isNaN(v) ? '0' : String(v);
+      })
+      .replace(/(\d+(?:\.\d+)?)%/g, '($1/100)')
+      .replace(/\^/g, '**');
+
+    if (/^[0-9+\-*/().\s*]+$/.test(replaced)) {
       const res = Function(`"use strict"; return (${replaced})`)();
-      return Number.isFinite(res) ? String(res) : '#DIV/0!';
+      if (typeof res === 'number') {
+        if (!Number.isFinite(res)) return '#DIV/0!';
+        // Avoid floating point noise like 0.30000000000000004
+        return String(Number(res.toPrecision(12)));
+      }
     }
   } catch {
     return '#ERR!';
@@ -151,22 +270,23 @@ function evalFormula(raw: string, cells: Record<string, SheetCell>, depth = 0): 
 
 function shiftFormulaRefs(formula: string, dc: number, dr: number): string {
   if (!formula.startsWith('=')) return formula;
-  return formula.replace(/(\$?)([A-Z]+)(\$?)(\d+)/g, (_m, absC, colStr, absR, rowStr) => {
-    const colIdx = colStr.charCodeAt(0) - 65;
+  return formula.replace(/(\$?)([A-Z]+)(\$?)(\d+)/gi, (_m, absC, colStr, absR, rowStr) => {
+    const upperCol = colStr.toUpperCase();
+    const colIdx = upperCol.charCodeAt(0) - 65;
     const rowNum = Number(rowStr);
     const nextCol = absC ? colIdx : Math.max(0, Math.min(COLS.length - 1, colIdx + dc));
     const nextRow = absR ? rowNum : Math.max(1, Math.min(ROWS.length, rowNum + dr));
-    return `${absC}${String.fromCharCode(65 + nextCol)}${absR}${nextRow}`;
+    return `${absC}${COLS[nextCol]}${absR}${nextRow}`;
   });
 }
 
 function extractFormulaRefKeys(formula: string): { token: string; keys: string[] }[] {
   if (!formula.startsWith('=')) return [];
   const res: { token: string; keys: string[] }[] = [];
-  const rx = /([A-Z]+\d+:[A-Z]+\d+|[A-Z]+\d+)/gi;
+  const rx = /(\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+|\$?[A-Z]+\$?\d+)/gi;
   let m: RegExpExecArray | null;
   while ((m = rx.exec(formula)) !== null) {
-    const tok = m[1].toUpperCase();
+    const tok = m[1].replace(/\$/g, '').toUpperCase();
     if (tok.includes(':')) {
       const [a, b] = tok.split(':');
       res.push({ token: m[1], keys: expandRange(a, b) });
@@ -239,6 +359,14 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     // Undo/Redo history
     const historyRef = useRef<SheetData[][]>([]);
     const historyIdxRef = useRef<number>(-1);
+    const wrapRef = useRef<HTMLDivElement>(null);
+
+    const scrollCellIntoView = (key: string) => {
+      requestAnimationFrame(() => {
+        const td = gridWrapRef.current?.querySelector(`td[data-cell="${key}"]`) as HTMLElement | null;
+        td?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+    };
 
     const pushHistory = (nextSheets: SheetData[]) => {
       const cloned = JSON.parse(JSON.stringify(nextSheets)) as SheetData[];
@@ -311,15 +439,16 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
               }
               const num0 = Number(srcVals[0]?.raw);
               const num1 = srcVals.length >= 2 ? Number(srcVals[1]?.raw) : NaN;
-              const hasStep = srcVals.length >= 2 && !Number.isNaN(num0) && !Number.isNaN(num1);
+              const hasStep = srcVals.length >= 2 && srcVals[0]?.raw !== '' && srcVals[1]?.raw !== '' && !Number.isNaN(num0) && !Number.isNaN(num1);
               const step = hasStep ? num1 - num0 : 1;
 
               for (let r = maxR + 1; r <= tP.row; r++) {
                 const offset = r - minR;
-                const srcItem = srcVals[offset % srcRows];
+                const srcIdx = offset % srcRows;
+                const srcItem = srcVals[srcIdx];
                 let nextRaw = srcItem.raw;
                 if (srcItem.raw.startsWith('=')) {
-                  const rowDelta = r - (minR + (offset % srcRows));
+                  const rowDelta = r - (minR + srcIdx);
                   nextRaw = shiftFormulaRefs(srcItem.raw, 0, rowDelta);
                 } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
                   nextRaw = String(Number(srcItem.raw) + (r - maxR));
@@ -328,6 +457,29 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                 } else {
                   const txtNum = /^(.*?)(\d+)$/.exec(srcItem.raw);
                   if (txtNum) nextRaw = `${txtNum[1]}${Number(txtNum[2]) + (r - minR)}`;
+                }
+                nextCells[cellKey(colChar, r)] = { ...srcItem, raw: nextRaw };
+              }
+            }
+          }
+          // Fill Up
+          else if (tP.row < minR) {
+            for (let c = minC; c <= maxC; c++) {
+              const colChar = COLS[c];
+              const srcVals: SheetCell[] = [];
+              for (let r = minR; r <= maxR; r++) {
+                srcVals.push(s.cells[cellKey(colChar, r)] || { raw: '' });
+              }
+              for (let r = minR - 1; r >= tP.row; r--) {
+                const dist = minR - r;
+                const srcIdx = (srcRows - (dist % srcRows)) % srcRows;
+                const srcItem = srcVals[srcIdx];
+                let nextRaw = srcItem.raw;
+                if (srcItem.raw.startsWith('=')) {
+                  const rowDelta = r - (minR + srcIdx);
+                  nextRaw = shiftFormulaRefs(srcItem.raw, 0, rowDelta);
+                } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
+                  nextRaw = String(Number(srcItem.raw) - dist);
                 }
                 nextCells[cellKey(colChar, r)] = { ...srcItem, raw: nextRaw };
               }
@@ -342,20 +494,43 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
               }
               const num0 = Number(srcVals[0]?.raw);
               const num1 = srcVals.length >= 2 ? Number(srcVals[1]?.raw) : NaN;
-              const hasStep = srcVals.length >= 2 && !Number.isNaN(num0) && !Number.isNaN(num1);
+              const hasStep = srcVals.length >= 2 && srcVals[0]?.raw !== '' && srcVals[1]?.raw !== '' && !Number.isNaN(num0) && !Number.isNaN(num1);
               const step = hasStep ? num1 - num0 : 1;
 
               for (let c = maxC + 1; c <= tP.col; c++) {
                 const offset = c - minC;
-                const srcItem = srcVals[offset % srcCols];
+                const srcIdx = offset % srcCols;
+                const srcItem = srcVals[srcIdx];
                 let nextRaw = srcItem.raw;
                 if (srcItem.raw.startsWith('=')) {
-                  const colDelta = c - (minC + (offset % srcCols));
+                  const colDelta = c - (minC + srcIdx);
                   nextRaw = shiftFormulaRefs(srcItem.raw, colDelta, 0);
                 } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
                   nextRaw = String(Number(srcItem.raw) + (c - maxC));
                 } else if (hasStep) {
                   nextRaw = String(num0 + offset * step);
+                }
+                nextCells[cellKey(COLS[c], r)] = { ...srcItem, raw: nextRaw };
+              }
+            }
+          }
+          // Fill Left
+          else if (tP.col < minC) {
+            for (let r = minR; r <= maxR; r++) {
+              const srcVals: SheetCell[] = [];
+              for (let c = minC; c <= maxC; c++) {
+                srcVals.push(s.cells[cellKey(COLS[c], r)] || { raw: '' });
+              }
+              for (let c = minC - 1; c >= tP.col; c--) {
+                const dist = minC - c;
+                const srcIdx = (srcCols - (dist % srcCols)) % srcCols;
+                const srcItem = srcVals[srcIdx];
+                let nextRaw = srcItem.raw;
+                if (srcItem.raw.startsWith('=')) {
+                  const colDelta = c - (minC + srcIdx);
+                  nextRaw = shiftFormulaRefs(srcItem.raw, colDelta, 0);
+                } else if (srcVals.length === 1 && srcItem.raw !== '' && !Number.isNaN(Number(srcItem.raw))) {
+                  nextRaw = String(Number(srcItem.raw) - dist);
                 }
                 nextCells[cellKey(COLS[c], r)] = { ...srcItem, raw: nextRaw };
               }
@@ -411,7 +586,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       };
       window.addEventListener('mouseup', onWinMouseUp);
       return () => window.removeEventListener('mouseup', onWinMouseUp);
-    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd]);
+    }, [isFillDragging, fillEndCell, selectedCell, rangeEnd, activeSheetIdx]);
 
     useEffect(() => {
       const nums = selectedKeys
@@ -567,14 +742,25 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       }
     };
 
-    const moveSelection = (dc: number, dr: number) => {
-      const p = parseRef(selectedCell);
+    const moveSelection = (dc: number, dr: number, extendRange = false) => {
+      const baseRef = extendRange ? rangeEnd : selectedCell;
+      const p = parseRef(baseRef);
       if (!p) return;
       const nc = Math.max(0, Math.min(COLS.length - 1, p.col + dc));
       const nr = Math.max(1, Math.min(ROWS.length, p.row + dr));
       const nextKey = cellKey(COLS[nc], nr);
-      setSelectedCell(nextKey);
+      if (!extendRange) setSelectedCell(nextKey);
       setRangeEnd(nextKey);
+      scrollCellIntoView(nextKey);
+    };
+
+    const jumpToCell = (colIdx: number, rowNum: number, extendRange = false) => {
+      const nc = Math.max(0, Math.min(COLS.length - 1, colIdx));
+      const nr = Math.max(1, Math.min(ROWS.length, rowNum));
+      const nextKey = cellKey(COLS[nc], nr);
+      if (!extendRange) setSelectedCell(nextKey);
+      setRangeEnd(nextKey);
+      scrollCellIntoView(nextKey);
     };
 
     const sortColumn = (asc: boolean) => {
@@ -778,6 +964,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
     return (
       <div
+        ref={wrapRef}
         className="cusc-excel-wrap"
         tabIndex={0}
         onKeyDown={(e) => {
@@ -798,11 +985,46 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             }
             return;
           }
-          if (e.key === 'ArrowDown') { e.preventDefault(); moveSelection(0, 1); }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); moveSelection(0, -1); }
-          else if (e.key === 'ArrowRight' || e.key === 'Tab') { e.preventDefault(); moveSelection(1, 0); }
-          else if (e.key === 'ArrowLeft') { e.preventDefault(); moveSelection(-1, 0); }
-          else if (e.key === 'Enter' || e.key === 'F2') {
+          if (e.key === 'ArrowDown') { e.preventDefault(); moveSelection(0, 1, e.shiftKey); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); moveSelection(0, -1, e.shiftKey); }
+          else if (e.key === 'ArrowRight') { e.preventDefault(); moveSelection(1, 0, e.shiftKey); }
+          else if (e.key === 'ArrowLeft') { e.preventDefault(); moveSelection(-1, 0, e.shiftKey); }
+          else if (e.key === 'Tab') { e.preventDefault(); moveSelection(e.shiftKey ? -1 : 1, 0, false); }
+          else if (e.key === 'PageDown') { e.preventDefault(); moveSelection(0, 15, e.shiftKey); }
+          else if (e.key === 'PageUp') { e.preventDefault(); moveSelection(0, -15, e.shiftKey); }
+          else if (e.key === 'Home') {
+            e.preventDefault();
+            const p = parseRef(e.shiftKey ? rangeEnd : selectedCell);
+            if (e.ctrlKey || e.metaKey) jumpToCell(0, 1, e.shiftKey);
+            else if (p) jumpToCell(0, p.row, e.shiftKey);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            const p = parseRef(e.shiftKey ? rangeEnd : selectedCell);
+            if (!p) return;
+            if (e.ctrlKey || e.metaKey) {
+              let maxC = 0;
+              let maxR = 1;
+              for (const k of Object.keys(activeSheet.cells)) {
+                if ((activeSheet.cells[k]?.raw || '') !== '') {
+                  const kp = parseRef(k);
+                  if (kp) {
+                    if (kp.col > maxC) maxC = kp.col;
+                    if (kp.row > maxR) maxR = kp.row;
+                  }
+                }
+              }
+              jumpToCell(maxC, maxR, e.shiftKey);
+            } else {
+              let lastCol = 0;
+              for (let c = COLS.length - 1; c >= 0; c--) {
+                if ((activeSheet.cells[cellKey(COLS[c], p.row)]?.raw || '') !== '') {
+                  lastCol = c;
+                  break;
+                }
+              }
+              jumpToCell(lastCol, p.row, e.shiftKey);
+            }
+          } else if (e.key === 'Enter' || e.key === 'F2') {
             e.preventDefault();
             setEditingCell(selectedCell);
             setEditDraft(currentCell.raw);
@@ -810,6 +1032,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             e.preventDefault();
             updateSelectionCells({ raw: '' });
           } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
             setEditingCell(selectedCell);
             setEditDraft(e.key);
           }
@@ -877,7 +1100,16 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             )}
           </div>
         )}
-        <div ref={gridWrapRef} className="cusc-excel-grid-scroll">
+        <div
+          ref={gridWrapRef}
+          className="cusc-excel-grid-scroll"
+          onWheel={(e) => {
+            if (e.shiftKey && e.deltaY !== 0 && e.deltaX === 0 && gridWrapRef.current) {
+              gridWrapRef.current.scrollLeft += e.deltaY;
+              e.preventDefault();
+            }
+          }}
+        >
           <table
             className={`cusc-excel-table ${showGridlines ? '' : 'no-gridlines'}`}
             style={{ zoom: `${zoom}%` }}
@@ -908,6 +1140,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     return (
                       <td
                         key={key}
+                        data-cell={key}
                         className={`${selectedCell === key ? 'selected' : selectedSet.has(key) ? 'in-range' : ''} ${fillPreviewKeys.has(key) ? 'fill-preview' : ''} ${formulaRefSet.has(key) ? 'ref-highlight' : ''}`}
                         style={{
                           position: 'relative',
@@ -920,6 +1153,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           whiteSpace: cell?.wrap ? 'normal' : 'nowrap',
                         }}
                         onMouseDown={(e) => {
+                          if (e.button !== 0) return;
                           if (isEditingFormula && key !== selectedCell) {
                             e.preventDefault();
                             const existingIdx = formulaRefEntries.findIndex((ent) => ent.keys.includes(key));
@@ -940,6 +1174,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                             setIsDraggingGrid(true);
                           }
                           setEditingCell(null);
+                          wrapRef.current?.focus({ preventScroll: true });
                         }}
                         onMouseEnter={() => {
                           if (isFillDragging) {
@@ -980,13 +1215,16 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                                 updateSingleCell(key, { raw: editDraft });
                                 setEditingCell(null);
                                 moveSelection(0, 1);
+                                wrapRef.current?.focus({ preventScroll: true });
                               } else if (e.key === 'Tab') {
                                 e.preventDefault();
                                 updateSingleCell(key, { raw: editDraft });
                                 setEditingCell(null);
-                                moveSelection(1, 0);
+                                moveSelection(e.shiftKey ? -1 : 1, 0);
+                                wrapRef.current?.focus({ preventScroll: true });
                               } else if (e.key === 'Escape') {
                                 setEditingCell(null);
+                                wrapRef.current?.focus({ preventScroll: true });
                               }
                             }}
                           />

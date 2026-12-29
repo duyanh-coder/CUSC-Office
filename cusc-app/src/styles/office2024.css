@@ -1334,10 +1334,10 @@ html, body, #root {
 
 .cusc-fill-handle {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 7px;
-  height: 7px;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
   background: #107c41;
   border: 1px solid #ffffff;
   cursor: crosshair;
