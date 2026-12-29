@@ -413,7 +413,17 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       data: Record<string, SheetCell>;
       isCut?: boolean;
     } | null>(null);
-    const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+    const [contextMenu, setContextMenu] = useState<{
+      x: number;
+      y: number;
+      target: 'cell' | 'col' | 'row';
+      colIdx?: number;
+      rowNum?: number;
+    } | null>(null);
+    const [colWidths, setColWidths] = useState<Record<number, number>>({});
+    const [rowHeights, setRowHeights] = useState<Record<number, number>>({});
+    const resizingColRef = useRef<{ colIdx: number; startX: number; startW: number; targetCols: number[] } | null>(null);
+    const resizingRowRef = useRef<{ rowNum: number; startY: number; startH: number; targetRows: number[] } | null>(null);
     const [marchingRange, setMarchingRange] = useState<{ minC: number; maxC: number; minR: number; maxR: number } | null>(null);
     const [autoFilterEnabled, setAutoFilterEnabled] = useState(false);
     const [columnFilters, setColumnFilters] = useState<
@@ -831,10 +841,38 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           setActiveFilterCol(null);
         }
       };
+      const onWinMouseMove = (e: MouseEvent) => {
+        if (resizingColRef.current) {
+          const { startX, startW, targetCols } = resizingColRef.current;
+          const nextW = Math.max(36, Math.min(600, Math.round(startW + (e.clientX - startX))));
+          setColWidths((prev) => {
+            const copy = { ...prev };
+            targetCols.forEach((ci) => { copy[ci] = nextW; });
+            return copy;
+          });
+        }
+        if (resizingRowRef.current) {
+          const { startY, startH, targetRows } = resizingRowRef.current;
+          const nextH = Math.max(18, Math.min(300, Math.round(startH + (e.clientY - startY))));
+          setRowHeights((prev) => {
+            const copy = { ...prev };
+            targetRows.forEach((rn) => { copy[rn] = nextH; });
+            return copy;
+          });
+        }
+      };
+      const onWinMouseUpResize = () => {
+        resizingColRef.current = null;
+        resizingRowRef.current = null;
+      };
+      window.addEventListener('mousemove', onWinMouseMove);
+      window.addEventListener('mouseup', onWinMouseUpResize);
       window.addEventListener('mouseup', onWinMouseUp);
       window.addEventListener('click', onWinClick);
       window.addEventListener('mousedown', onWinMouseDown);
       return () => {
+        window.removeEventListener('mousemove', onWinMouseMove);
+        window.removeEventListener('mouseup', onWinMouseUpResize);
         window.removeEventListener('mouseup', onWinMouseUp);
         window.removeEventListener('click', onWinClick);
         window.removeEventListener('mousedown', onWinMouseDown);
@@ -1300,6 +1338,63 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         })
       );
       setShowSortModal(false);
+    };
+
+    const autoFitColumn = (colIdx: number) => {
+      const targetCols =
+        selectionBounds.minC < selectionBounds.maxC && colIdx >= selectionBounds.minC && colIdx <= selectionBounds.maxC
+          ? Array.from({ length: selectionBounds.maxC - selectionBounds.minC + 1 }, (_, i) => selectionBounds.minC + i)
+          : [colIdx];
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      setColWidths((prev) => {
+        const next = { ...prev };
+        targetCols.forEach((ci) => {
+          const colChar = COLS[ci];
+          let maxW = 56;
+          for (const r of ROWS) {
+            const c = activeSheet.cells[cellKey(colChar, r)];
+            if (!c || !c.raw) continue;
+            const txt = formatCellValue(evalFormula(c.raw, activeSheet.cells), c.numberFormat);
+            if (ctx) {
+              ctx.font = `${c.bold ? '700' : '400'} 12.5px "Segoe UI", Calibri, sans-serif`;
+              const w = ctx.measureText(txt).width + (r === 1 && autoFilterEnabled ? 34 : 18);
+              if (w > maxW) maxW = w;
+            } else {
+              const w = txt.length * 8 + 20;
+              if (w > maxW) maxW = w;
+            }
+          }
+          next[ci] = Math.min(480, Math.ceil(maxW));
+        });
+        return next;
+      });
+    };
+
+    const autoFitRow = (rowNum: number) => {
+      const targetRows =
+        selectionBounds.minR < selectionBounds.maxR && rowNum >= selectionBounds.minR && rowNum <= selectionBounds.maxR
+          ? Array.from({ length: selectionBounds.maxR - selectionBounds.minR + 1 }, (_, i) => selectionBounds.minR + i)
+          : [rowNum];
+      setRowHeights((prev) => {
+        const next = { ...prev };
+        targetRows.forEach((rn) => {
+          let maxH = 24;
+          COLS.forEach((colChar, ci) => {
+            const c = activeSheet.cells[cellKey(colChar, rn)];
+            if (!c || !c.raw) return;
+            const txt = formatCellValue(evalFormula(c.raw, activeSheet.cells), c.numberFormat);
+            const explicitLines = txt.split('\n').length;
+            const colW = colWidths[ci] || 96;
+            const wrappedLines = c.wrap ? Math.max(1, Math.ceil((txt.length * 7.2) / Math.max(24, colW - 12))) : 1;
+            const lines = Math.max(explicitLines, wrappedLines);
+            const h = lines * 18 + 6;
+            if (h > maxH) maxH = h;
+          });
+          next[rn] = Math.min(300, maxH);
+        });
+        return next;
+      });
     };
 
     const openColumnFilterPopover = (colIdx: number, e: React.MouseEvent<HTMLElement>) => {
@@ -1910,10 +2005,12 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   />
                   {COLS.map((c, cIdx) => {
                     const isColActive = cIdx >= selectionBounds.minC && cIdx <= selectionBounds.maxC;
+                    const w = colWidths[cIdx] ?? 96;
                     return (
                       <th
                         key={c}
                         className={isColActive ? 'hdr-active' : undefined}
+                        style={{ width: w, minWidth: w, maxWidth: w }}
                         onMouseDown={(e) => {
                           if (e.button !== 0) return;
                           if (e.shiftKey) {
@@ -1929,11 +2026,36 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           setEditingCell(null);
                           wrapRef.current?.focus({ preventScroll: true });
                         }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          if (cIdx < selectionBounds.minC || cIdx > selectionBounds.maxC || selectionBounds.minR > 1 || selectionBounds.maxR < ROWS.length) {
+                            setSelectedCell(`${c}1`);
+                            setRangeEnd(`${c}${ROWS.length}`);
+                          }
+                          setContextMenu({ x: e.clientX, y: e.clientY, target: 'col', colIdx: cIdx });
+                        }}
                         onMouseEnter={() => {
                           if (isDraggingColHdr) setRangeEnd(`${c}${ROWS.length}`);
                         }}
                       >
                         {c}
+                        <div
+                          className="cusc-col-resizer"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const targetCols =
+                              selectionBounds.minC < selectionBounds.maxC && cIdx >= selectionBounds.minC && cIdx <= selectionBounds.maxC
+                                ? Array.from({ length: selectionBounds.maxC - selectionBounds.minC + 1 }, (_, i) => selectionBounds.minC + i)
+                                : [cIdx];
+                            resizingColRef.current = { colIdx: cIdx, startX: e.clientX, startW: w, targetCols };
+                          }}
+                          onDoubleClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            autoFitColumn(cIdx);
+                          }}
+                        />
                       </th>
                     );
                   })}
@@ -1944,11 +2066,13 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
               {ROWS.map((r) => {
                 if (filteredHiddenRows.has(r)) return null;
                 const isRowActive = r >= selectionBounds.minR && r <= selectionBounds.maxR;
+                const rowH = rowHeights[r] ?? 24;
                 return (
-                <tr key={r}>
+                <tr key={r} style={{ height: rowH }}>
                   {showHeadings && (
                     <th
                       className={`row-hdr ${isRowActive ? 'hdr-active' : ''}`}
+                      style={{ height: rowH }}
                       onMouseDown={(e) => {
                         if (e.button !== 0) return;
                         if (e.shiftKey) {
@@ -1964,11 +2088,36 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                         setEditingCell(null);
                         wrapRef.current?.focus({ preventScroll: true });
                       }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        if (r < selectionBounds.minR || r > selectionBounds.maxR || selectionBounds.minC > 0 || selectionBounds.maxC < COLS.length - 1) {
+                          setSelectedCell(`A${r}`);
+                          setRangeEnd(`${COLS[COLS.length - 1]}${r}`);
+                        }
+                        setContextMenu({ x: e.clientX, y: e.clientY, target: 'row', rowNum: r });
+                      }}
                       onMouseEnter={() => {
                         if (isDraggingRowHdr) setRangeEnd(`${COLS[COLS.length - 1]}${r}`);
                       }}
                     >
                       {r}
+                      <div
+                        className="cusc-row-resizer"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const targetRows =
+                            selectionBounds.minR < selectionBounds.maxR && r >= selectionBounds.minR && r <= selectionBounds.maxR
+                              ? Array.from({ length: selectionBounds.maxR - selectionBounds.minR + 1 }, (_, i) => selectionBounds.minR + i)
+                              : [r];
+                          resizingRowRef.current = { rowNum: r, startY: e.clientY, startH: rowH, targetRows };
+                        }}
+                        onDoubleClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          autoFitRow(r);
+                        }}
+                      />
                     </th>
                   )}
                   {COLS.map((c, cIdx) => {
@@ -2005,6 +2154,10 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           position: freezeTopRow && r === 1 ? 'sticky' : 'relative',
                           top: freezeTopRow && r === 1 ? 24 : undefined,
                           zIndex: freezeTopRow && r === 1 ? 2 : undefined,
+                          width: colWidths[cIdx] ?? 96,
+                          minWidth: colWidths[cIdx] ?? 96,
+                          maxWidth: colWidths[cIdx] ?? 96,
+                          height: rowH,
                           fontWeight: cell?.bold ? 700 : 400,
                           fontStyle: cell?.italic ? 'italic' : 'normal',
                           textDecoration: cell?.underline ? 'underline' : 'none',
@@ -2048,7 +2201,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                             setSelectedCell(key);
                             setRangeEnd(key);
                           }
-                          setContextMenu({ x: e.clientX, y: e.clientY });
+                          setContextMenu({ x: e.clientX, y: e.clientY, target: 'cell' });
                         }}
                         onMouseEnter={() => {
                           if (isFillDragging) {
@@ -2219,7 +2372,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         {contextMenu && (
           <div
             className="cusc-context-menu"
-            style={{ left: Math.min(contextMenu.x, window.innerWidth - 220), top: Math.min(contextMenu.y, window.innerHeight - 340) }}
+            style={{ left: Math.min(contextMenu.x, window.innerWidth - 230), top: Math.min(contextMenu.y, window.innerHeight - 380) }}
             onClick={(e) => e.stopPropagation()}
           >
             <button className="cusc-context-item" onClick={() => { copySelectionToClipboard(true); setContextMenu(null); }}>
@@ -2231,9 +2384,11 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             <button className="cusc-context-item" onClick={() => { void pasteFromClipboard(false); setContextMenu(null); }}>
               <span>📥 {lang === 'vi' ? 'Dán (Paste)' : 'Paste'}</span><span style={{ color: '#888' }}>Ctrl+V</span>
             </button>
-            <button className="cusc-context-item" onClick={() => { void pasteFromClipboard(true); setContextMenu(null); }}>
-              <span>🔢 {lang === 'vi' ? 'Chỉ dán giá trị (Paste Values)' : 'Paste Values Only'}</span>
-            </button>
+            {contextMenu.target === 'cell' && (
+              <button className="cusc-context-item" onClick={() => { void pasteFromClipboard(true); setContextMenu(null); }}>
+                <span>🔢 {lang === 'vi' ? 'Chỉ dán giá trị (Paste Values)' : 'Paste Values Only'}</span>
+              </button>
+            )}
             <div className="cusc-context-sep" />
             <button className="cusc-context-item" onClick={() => { startOrApplyFormatPainter(); setContextMenu(null); }}>
               <span>🖌 {lang === 'vi' ? 'Sao chép định dạng (Format Painter)' : 'Format Painter'}</span>
@@ -2241,19 +2396,143 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             <button className="cusc-context-item" onClick={() => { updateSelectionCells({ raw: '' }); setContextMenu(null); }}>
               <span>⌫ {lang === 'vi' ? 'Xóa nội dung (Clear Contents)' : 'Clear Contents'}</span><span style={{ color: '#888' }}>Del</span>
             </button>
-            <button className="cusc-context-item" onClick={() => { updateSelectionCells({ bold: false, italic: false, underline: false, bg: undefined, color: undefined, border: false, numberFormat: 'general' }); setContextMenu(null); }}>
+            <button className="cusc-context-item" onClick={() => { updateSelectionCells({ bold: false, italic: false, underline: false, bg: undefined, color: undefined, border: false, borders: {}, numberFormat: 'general' }); setContextMenu(null); }}>
               <span>🧹 {lang === 'vi' ? 'Xóa định dạng (Clear Formats)' : 'Clear Formats'}</span>
             </button>
             <div className="cusc-context-sep" />
-            <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP) return; if (refP.row >= p.row) nextCells[cellKey(COLS[refP.col], refP.row + 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
-              <span>➕ {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
-            </button>
-            <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP || refP.row === p.row) return; if (refP.row > p.row) nextCells[cellKey(COLS[refP.col], refP.row - 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
-              <span>➖ {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
-            </button>
-            <button className="cusc-context-item" onClick={() => { const note = window.prompt(lang === 'vi' ? 'Ghi chú cho ô này:' : 'Cell Note:', currentCell.note || ''); if (note !== null) updateSingleCell(selectedCell, { note }); setContextMenu(null); }}>
-              <span>💬 {lang === 'vi' ? 'Thêm / Sửa ghi chú (Cell Note)' : 'Insert / Edit Note'}</span>
-            </button>
+            {contextMenu.target === 'col' && contextMenu.colIdx !== undefined && (
+              <>
+                <button className="cusc-context-item" onClick={() => {
+                  const ci = contextMenu.colIdx!;
+                  commitSheets((prev) => prev.map((s, idx) => {
+                    if (idx !== activeSheetIdx) return s;
+                    const nextCells: Record<string, SheetCell> = {};
+                    Object.entries(s.cells).forEach(([k, v]) => {
+                      const refP = parseRef(k);
+                      if (!refP) return;
+                      if (refP.col >= ci && refP.col + 1 < COLS.length) nextCells[cellKey(COLS[refP.col + 1], refP.row)] = v;
+                      else if (refP.col < ci) nextCells[k] = v;
+                    });
+                    return { ...s, cells: nextCells };
+                  }));
+                  setContextMenu(null);
+                }}>
+                  <span>➕ {lang === 'vi' ? 'Chèn cột (Insert Column)' : 'Insert Column'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => {
+                  const ci = contextMenu.colIdx!;
+                  commitSheets((prev) => prev.map((s, idx) => {
+                    if (idx !== activeSheetIdx) return s;
+                    const nextCells: Record<string, SheetCell> = {};
+                    Object.entries(s.cells).forEach(([k, v]) => {
+                      const refP = parseRef(k);
+                      if (!refP || refP.col === ci) return;
+                      if (refP.col > ci) nextCells[cellKey(COLS[refP.col - 1], refP.row)] = v;
+                      else nextCells[k] = v;
+                    });
+                    return { ...s, cells: nextCells };
+                  }));
+                  setContextMenu(null);
+                }}>
+                  <span>➖ {lang === 'vi' ? 'Xóa cột (Delete Column)' : 'Delete Column'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => {
+                  const ci = contextMenu.colIdx!;
+                  const curW = colWidths[ci] ?? 96;
+                  const val = window.prompt(lang === 'vi' ? 'Nhập độ rộng cột (px):' : 'Column Width (px):', String(curW));
+                  if (val !== null && !Number.isNaN(Number(val))) {
+                    const nextW = Math.max(36, Math.min(600, Math.round(Number(val))));
+                    const targetCols = selectionBounds.minC < selectionBounds.maxC && ci >= selectionBounds.minC && ci <= selectionBounds.maxC
+                      ? Array.from({ length: selectionBounds.maxC - selectionBounds.minC + 1 }, (_, i) => selectionBounds.minC + i)
+                      : [ci];
+                    setColWidths((prev) => {
+                      const copy = { ...prev };
+                      targetCols.forEach((c) => { copy[c] = nextW; });
+                      return copy;
+                    });
+                  }
+                  setContextMenu(null);
+                }}>
+                  <span>↔ {lang === 'vi' ? 'Độ rộng cột (Column Width)...' : 'Column Width...'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => { autoFitColumn(contextMenu.colIdx!); setContextMenu(null); }}>
+                  <span>⇿ {lang === 'vi' ? 'Tự động vừa nội dung (AutoFit)' : 'AutoFit Column Width'}</span>
+                </button>
+              </>
+            )}
+            {contextMenu.target === 'row' && contextMenu.rowNum !== undefined && (
+              <>
+                <button className="cusc-context-item" onClick={() => {
+                  const rn = contextMenu.rowNum!;
+                  commitSheets((prev) => prev.map((s, idx) => {
+                    if (idx !== activeSheetIdx) return s;
+                    const nextCells: Record<string, SheetCell> = {};
+                    Object.entries(s.cells).forEach(([k, v]) => {
+                      const refP = parseRef(k);
+                      if (!refP) return;
+                      if (refP.row >= rn) nextCells[cellKey(COLS[refP.col], refP.row + 1)] = v;
+                      else nextCells[k] = v;
+                    });
+                    return { ...s, cells: nextCells };
+                  }));
+                  setContextMenu(null);
+                }}>
+                  <span>➕ {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => {
+                  const rn = contextMenu.rowNum!;
+                  commitSheets((prev) => prev.map((s, idx) => {
+                    if (idx !== activeSheetIdx) return s;
+                    const nextCells: Record<string, SheetCell> = {};
+                    Object.entries(s.cells).forEach(([k, v]) => {
+                      const refP = parseRef(k);
+                      if (!refP || refP.row === rn) return;
+                      if (refP.row > rn) nextCells[cellKey(COLS[refP.col], refP.row - 1)] = v;
+                      else nextCells[k] = v;
+                    });
+                    return { ...s, cells: nextCells };
+                  }));
+                  setContextMenu(null);
+                }}>
+                  <span>➖ {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => {
+                  const rn = contextMenu.rowNum!;
+                  const curH = rowHeights[rn] ?? 24;
+                  const val = window.prompt(lang === 'vi' ? 'Nhập chiều cao dòng (px):' : 'Row Height (px):', String(curH));
+                  if (val !== null && !Number.isNaN(Number(val))) {
+                    const nextH = Math.max(18, Math.min(300, Math.round(Number(val))));
+                    const targetRows = selectionBounds.minR < selectionBounds.maxR && rn >= selectionBounds.minR && rn <= selectionBounds.maxR
+                      ? Array.from({ length: selectionBounds.maxR - selectionBounds.minR + 1 }, (_, i) => selectionBounds.minR + i)
+                      : [rn];
+                    setRowHeights((prev) => {
+                      const copy = { ...prev };
+                      targetRows.forEach((r) => { copy[r] = nextH; });
+                      return copy;
+                    });
+                  }
+                  setContextMenu(null);
+                }}>
+                  <span>↕ {lang === 'vi' ? 'Chiều cao dòng (Row Height)...' : 'Row Height...'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => { autoFitRow(contextMenu.rowNum!); setContextMenu(null); }}>
+                  <span>⇕ {lang === 'vi' ? 'Tự động vừa nội dung (AutoFit)' : 'AutoFit Row Height'}</span>
+                </button>
+              </>
+            )}
+            {contextMenu.target === 'cell' && (
+              <>
+                <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP) return; if (refP.row >= p.row) nextCells[cellKey(COLS[refP.col], refP.row + 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
+                  <span>➕ {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP || refP.row === p.row) return; if (refP.row > p.row) nextCells[cellKey(COLS[refP.col], refP.row - 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
+                  <span>➖ {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
+                </button>
+                <button className="cusc-context-item" onClick={() => { const note = window.prompt(lang === 'vi' ? 'Ghi chú cho ô này:' : 'Cell Note:', currentCell.note || ''); if (note !== null) updateSingleCell(selectedCell, { note }); setContextMenu(null); }}>
+                  <span>💬 {lang === 'vi' ? 'Thêm / Sửa ghi chú (Cell Note)' : 'Insert / Edit Note'}</span>
+                </button>
+              </>
+            )}
           </div>
         )}
 
