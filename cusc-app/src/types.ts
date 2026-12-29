@@ -131,3 +131,18 @@ export interface LocalFileInfo {
   sizeBytes: number;
   updatedAt: string;
 }
+
+export interface ExcelUiState {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  align: 'left' | 'center' | 'right';
+  wrap: boolean;
+  borders: { top: boolean; right: boolean; bottom: boolean; left: boolean };
+  showGridlines: boolean;
+  showFormulaBar: boolean;
+  showHeadings: boolean;
+  showFormulasMode: boolean;
+  freezeTopRow: boolean;
+  orientation: 'portrait' | 'landscape';
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { Lang, SheetCell, SheetData } from '../types';
+import { ExcelUiState, Lang, SheetCell, SheetData } from '../types';
 import { isNativeDesktop, nativeExportPdf, nativeGetPrinters, nativeOpenFile, nativePrintSystem, nativePrintWithSettings, nativeSaveFile } from '../utils/nativeBridge';
 
 export interface ExcelEditorHandle {
@@ -14,6 +14,7 @@ interface ExcelEditorProps {
   lang: Lang;
   onStatsChange: (stats: string) => void;
   onFormatPainterChange?: (active: boolean) => void;
+  onUiStateChange?: (state: ExcelUiState) => void;
   onDirty?: () => void;
   onSaved?: () => void;
 }
@@ -281,6 +282,50 @@ function shiftFormulaRefs(formula: string, dc: number, dr: number): string {
   });
 }
 
+function autoCloseFormulaParens(raw: string): string {
+  if (!raw.startsWith('=')) return raw;
+  let open = 0;
+  let inQuote: string | null = null;
+  for (let i = 1; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inQuote) {
+      if (ch === inQuote) inQuote = null;
+    } else if (ch === '"' || ch === "'") {
+      inQuote = ch;
+    } else if (ch === '(') {
+      open++;
+    } else if (ch === ')') {
+      if (open > 0) open--;
+    }
+  }
+  return open > 0 ? raw + ')'.repeat(open) : raw;
+}
+
+function cycleSingleRefToken(absC: string, col: string, absR: string, row: string): string {
+  if (!absC && !absR) return `$${col}$${row}`; // A1 -> $A$1
+  if (absC && absR) return `${col}$${row}`;   // $A$1 -> A$1
+  if (!absC && absR) return `$${col}${row}`;  // A$1 -> $A1
+  return `${col}${row}`;                      // $A1 -> A1
+}
+
+function cycleAbsoluteRefAtCursor(text: string, cursorPos: number): { next: string; nextPos: number } {
+  if (!text.startsWith('=')) return { next: text, nextPos: cursorPos };
+  const rx = /(\$?)([A-Z]+)(\$?)(\d+)/gi;
+  const matches: { index: number; len: number; absC: string; col: string; absR: string; row: string }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(text)) !== null) {
+    matches.push({ index: m.index, len: m[0].length, absC: m[1], col: m[2].toUpperCase(), absR: m[3], row: m[4] });
+  }
+  if (matches.length === 0) return { next: text, nextPos: cursorPos };
+  let target = matches.find((tok) => cursorPos >= tok.index && cursorPos <= tok.index + tok.len);
+  if (!target) {
+    target = [...matches].reverse().find((tok) => tok.index <= cursorPos) || matches[matches.length - 1];
+  }
+  const cycled = cycleSingleRefToken(target.absC, target.col, target.absR, target.row);
+  const next = text.slice(0, target.index) + cycled + text.slice(target.index + target.len);
+  return { next, nextPos: target.index + cycled.length };
+}
+
 function extractFormulaRefKeys(formula: string): { token: string; keys: string[] }[] {
   if (!formula.startsWith('=')) return [];
   const res: { token: string; keys: string[] }[] = [];
@@ -309,7 +354,7 @@ function formatCellValue(val: string, fmt?: SheetCell['numberFormat']): string {
 }
 
 export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>(
-  ({ docTitle, lang, onStatsChange, onFormatPainterChange, onDirty, onSaved }, ref) => {
+  ({ docTitle, lang, onStatsChange, onFormatPainterChange, onUiStateChange, onDirty, onSaved }, ref) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const gridWrapRef = useRef<HTMLDivElement>(null);
 
@@ -770,6 +815,32 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
       onStatsChange(`${activeSheet.name} | ${selectedCell}${rangeEnd !== selectedCell ? `:${rangeEnd}` : ''}${agg} | Zoom: ${zoom}%`);
     }, [activeSheet, selectedCell, rangeEnd, selectedKeys, zoom]);
 
+    useEffect(() => {
+      if (!onUiStateChange) return;
+      const ev = currentCell.raw ? evalFormula(currentCell.raw, activeSheet.cells) : '';
+      const isNum = ev !== '' && !ev.startsWith('#') && !Number.isNaN(toNumber(ev));
+      const b = currentCell.borders || (currentCell.border ? { top: true, right: true, bottom: true, left: true } : {});
+      onUiStateChange({
+        bold: Boolean(currentCell.bold),
+        italic: Boolean(currentCell.italic),
+        underline: Boolean(currentCell.underline),
+        align: currentCell.align || (isNum ? 'right' : 'left'),
+        wrap: Boolean(currentCell.wrap),
+        borders: {
+          top: Boolean(b.top),
+          right: Boolean(b.right),
+          bottom: Boolean(b.bottom),
+          left: Boolean(b.left),
+        },
+        showGridlines,
+        showFormulaBar,
+        showHeadings,
+        showFormulasMode,
+        freezeTopRow,
+        orientation: excelOrientation,
+      });
+    }, [currentCell, activeSheet, showGridlines, showFormulaBar, showHeadings, showFormulasMode, freezeTopRow, excelOrientation]);
+
     const commitSheets = (updater: (prev: SheetData[]) => SheetData[]) => {
       setSheets((prev) => {
         const next = updater(prev);
@@ -1132,28 +1203,52 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             prev.map((s, idx) => {
               if (idx !== activeSheetIdx) return s;
               const nextCells = { ...s.cells };
+              const getB = (k: string) => {
+                const cur = nextCells[k];
+                return cur?.borders || (cur?.border ? { top: true, right: true, bottom: true, left: true } : {});
+              };
+              let allOn = true;
+              for (let r = minR; r <= maxR; r++) {
+                for (let c = minC; c <= maxC; c++) {
+                  const b = getB(cellKey(COLS[c], r));
+                  if (value === 'bottom' && !b.bottom) allOn = false;
+                  else if (value === 'top' && !b.top) allOn = false;
+                  else if (value === 'left' && !b.left) allOn = false;
+                  else if (value === 'right' && !b.right) allOn = false;
+                  else if (value === 'all' && !(b.top && b.right && b.bottom && b.left)) allOn = false;
+                  else if (value === 'outside') {
+                    if ((r === minR && !b.top) || (r === maxR && !b.bottom) || (c === minC && !b.left) || (c === maxC && !b.right)) allOn = false;
+                  } else if (value === 'inside') {
+                    if ((r > minR && !b.top) || (r < maxR && !b.bottom) || (c > minC && !b.left) || (c < maxC && !b.right)) allOn = false;
+                  }
+                }
+              }
+              const targetVal = value === 'none' ? false : !allOn;
               for (let r = minR; r <= maxR; r++) {
                 for (let c = minC; c <= maxC; c++) {
                   const k = cellKey(COLS[c], r);
                   const cur = nextCells[k] || { raw: '' };
-                  const prevB = cur.borders || (cur.border ? { top: true, right: true, bottom: true, left: true } : {});
-                  let nextB = { ...prevB };
-                  if (value === 'none') nextB = {};
-                  else if (value === 'all') nextB = { top: true, right: true, bottom: true, left: true };
-                  else if (value === 'bottom') nextB.bottom = true;
-                  else if (value === 'top') nextB.top = true;
-                  else if (value === 'left') nextB.left = true;
-                  else if (value === 'right') nextB.right = true;
+                  const nextB = { ...getB(k) };
+                  if (value === 'none') {
+                    nextCells[k] = { ...cur, border: false, borders: {} };
+                    continue;
+                  }
+                  if (value === 'all') {
+                    nextB.top = targetVal; nextB.right = targetVal; nextB.bottom = targetVal; nextB.left = targetVal;
+                  } else if (value === 'bottom') nextB.bottom = targetVal;
+                  else if (value === 'top') nextB.top = targetVal;
+                  else if (value === 'left') nextB.left = targetVal;
+                  else if (value === 'right') nextB.right = targetVal;
                   else if (value === 'outside') {
-                    if (r === minR) nextB.top = true;
-                    if (r === maxR) nextB.bottom = true;
-                    if (c === minC) nextB.left = true;
-                    if (c === maxC) nextB.right = true;
+                    if (r === minR) nextB.top = targetVal;
+                    if (r === maxR) nextB.bottom = targetVal;
+                    if (c === minC) nextB.left = targetVal;
+                    if (c === maxC) nextB.right = targetVal;
                   } else if (value === 'inside') {
-                    if (r > minR) nextB.top = true;
-                    if (r < maxR) nextB.bottom = true;
-                    if (c > minC) nextB.left = true;
-                    if (c < maxC) nextB.right = true;
+                    if (r > minR) nextB.top = targetVal;
+                    if (r < maxR) nextB.bottom = targetVal;
+                    if (c > minC) nextB.left = targetVal;
+                    if (c < maxC) nextB.right = targetVal;
                   }
                   nextCells[k] = { ...cur, border: false, borders: nextB };
                 }
@@ -1505,7 +1600,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   setFormulaNavCell(null);
                   setFormulaNavAnchor(null);
                   if (!wasCancelled && draftToCommit !== null && draftToCommit !== currentCell.raw && !formulaDragStart) {
-                    updateSingleCell(selectedCell, { raw: draftToCommit });
+                    updateSingleCell(selectedCell, { raw: autoCloseFormulaParens(draftToCommit) });
                   }
                   setFormulaBarDraft(null);
                   formulaCancelRef.current = false;
@@ -1540,10 +1635,19 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   wrapRef.current?.focus({ preventScroll: true });
                   return;
                 }
+                if (e.key === 'F4' && draftVal.startsWith('=')) {
+                  e.preventDefault();
+                  const inp = e.currentTarget;
+                  const pos = inp.selectionStart ?? draftVal.length;
+                  const { next, nextPos } = cycleAbsoluteRefAtCursor(draftVal, pos);
+                  setFormulaBarDraft(next);
+                  requestAnimationFrame(() => inp.setSelectionRange(nextPos, nextPos));
+                  return;
+                }
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   if (formulaBarDraft !== null) {
-                    updateSingleCell(selectedCell, { raw: formulaBarDraft });
+                    updateSingleCell(selectedCell, { raw: autoCloseFormulaParens(formulaBarDraft) });
                   }
                   setFormulaBarDraft(null);
                   setFormulaNavCell(null);
@@ -1801,7 +1905,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                             }}
                             onBlur={() => {
                               if (!formulaDragStart) {
-                                updateSingleCell(key, { raw: editDraft });
+                                updateSingleCell(key, { raw: autoCloseFormulaParens(editDraft) });
                                 setEditingCell(null);
                                 setFormulaNavCell(null);
                                 setFormulaNavAnchor(null);
@@ -1835,9 +1939,18 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                                 scrollCellIntoView(nextKey);
                                 return;
                               }
+                              if (e.key === 'F4' && editDraft.startsWith('=')) {
+                                e.preventDefault();
+                                const inp = e.currentTarget;
+                                const pos = inp.selectionStart ?? editDraft.length;
+                                const { next, nextPos } = cycleAbsoluteRefAtCursor(editDraft, pos);
+                                setEditDraft(next);
+                                requestAnimationFrame(() => inp.setSelectionRange(nextPos, nextPos));
+                                return;
+                              }
                               if (e.key === 'Enter') {
                                 e.preventDefault();
-                                updateSingleCell(key, { raw: editDraft });
+                                updateSingleCell(key, { raw: autoCloseFormulaParens(editDraft) });
                                 setEditingCell(null);
                                 setFormulaNavCell(null);
                                 setFormulaNavAnchor(null);
@@ -1845,7 +1958,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                                 wrapRef.current?.focus({ preventScroll: true });
                               } else if (e.key === 'Tab') {
                                 e.preventDefault();
-                                updateSingleCell(key, { raw: editDraft });
+                                updateSingleCell(key, { raw: autoCloseFormulaParens(editDraft) });
                                 setEditingCell(null);
                                 setFormulaNavCell(null);
                                 setFormulaNavAnchor(null);

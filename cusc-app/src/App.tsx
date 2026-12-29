@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppModule, DocumentTab, EditorModule, HealthStats, Lang, LocalFileInfo, OfficeOptions, PaperSizeKey, SelectionFormatState, WordContextType } from './types';
+import { AppModule, DocumentTab, EditorModule, ExcelUiState, HealthStats, Lang, LocalFileInfo, OfficeOptions, PaperSizeKey, SelectionFormatState, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
 import { isNativeDesktop, nativeWindowAction, onNativeWindowState } from './utils/nativeBridge';
 import {
@@ -94,6 +94,7 @@ export const App: React.FC = () => {
     strike: false,
   });
   const [formatPainterActive, setFormatPainterActive] = useState(false);
+  const [excelUiState, setExcelUiState] = useState<ExcelUiState | undefined>(undefined);
   const [statusText, setStatusText] = useState('Ready');
   const [isWinMaximized, setIsWinMaximized] = useState(false);
   const [showNewTemplateModal, setShowNewTemplateModal] = useState(false);
@@ -439,6 +440,7 @@ export const App: React.FC = () => {
           wordContext={currentTab.module === 'word' ? wordContext : 'none'}
           selectionFormat={selectionFormat}
           formatPainterActive={formatPainterActive}
+          excelUiState={excelUiState}
           onSelectTab={handleRibbonSelect}
           onCommand={handleCommand}
         />
@@ -492,6 +494,7 @@ export const App: React.FC = () => {
                 lang={lang}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
                 onFormatPainterChange={(active) => activeId === tab.id && setFormatPainterActive(active)}
+                onUiStateChange={(st) => activeId === tab.id && setExcelUiState(st)}
                 onDirty={() => markDirty(tab.id)}
                 onSaved={() => markSaved(tab.id)}
               />

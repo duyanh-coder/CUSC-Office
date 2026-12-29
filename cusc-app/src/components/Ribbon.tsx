@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { EditorModule, Lang, RibbonTab, SelectionFormatState, WordContextType } from '../types';
+import { EditorModule, ExcelUiState, Lang, RibbonTab, SelectionFormatState, WordContextType } from '../types';
 import { FluentIcon } from '../icons/Office2024Icons';
 import { createTranslator } from '../i18n/translations';
 import { ColorPickerButton } from './ColorPickerButton';
@@ -11,6 +11,7 @@ interface RibbonProps {
   wordContext?: WordContextType;
   selectionFormat?: SelectionFormatState;
   formatPainterActive?: boolean;
+  excelUiState?: ExcelUiState;
   onSelectTab: (tabId: string) => void;
   onCommand: (cmd: string, value?: string) => void;
 }
@@ -499,6 +500,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   wordContext = 'none',
   selectionFormat = { fontName: 'Calibri', fontSize: '3', bold: false, italic: false, underline: false, strike: false },
   formatPainterActive = false,
+  excelUiState,
   onSelectTab,
   onCommand,
 }) => {
@@ -762,9 +764,9 @@ export const Ribbon: React.FC<RibbonProps> = ({
               <div className="cusc-ribbon-group">
                 <div className="cusc-ribbon-rows">
                   <div className="cusc-ribbon-row">
-                    <button className="cusc-btn compact" onClick={() => onCommand('toggleBold')} {...tip(t('cmd.bold'), t('tip.bold'), 'Ctrl+B')}><FluentIcon name="bold" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('toggleItalic')} {...tip(t('cmd.italic'), t('tip.italic'), 'Ctrl+I')}><FluentIcon name="italic" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('toggleUnderline')} {...tip(t('cmd.underline'), t('tip.underline'), 'Ctrl+U')}><FluentIcon name="underline" size={16} /></button>
+                    <button className={`cusc-btn compact ${excelUiState?.bold ? 'active-fmt' : ''}`} onClick={() => onCommand('toggleBold')} {...tip(t('cmd.bold'), t('tip.bold'), 'Ctrl+B')}><FluentIcon name="bold" size={16} /></button>
+                    <button className={`cusc-btn compact ${excelUiState?.italic ? 'active-fmt' : ''}`} onClick={() => onCommand('toggleItalic')} {...tip(t('cmd.italic'), t('tip.italic'), 'Ctrl+I')}><FluentIcon name="italic" size={16} /></button>
+                    <button className={`cusc-btn compact ${excelUiState?.underline ? 'active-fmt' : ''}`} onClick={() => onCommand('toggleUnderline')} {...tip(t('cmd.underline'), t('tip.underline'), 'Ctrl+U')}><FluentIcon name="underline" size={16} /></button>
                     <ColorPickerButton
                       title={lang === 'vi' ? 'Màu chữ (Font Color)' : 'Font Color'}
                       lang={lang}
@@ -783,10 +785,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     />
                   </div>
                   <div className="cusc-ribbon-row">
-                    <button className="cusc-btn compact" onClick={() => onCommand('align', 'left')} {...tip(t('cmd.alignLeft'))}><FluentIcon name="align-left" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('align', 'center')} {...tip(t('cmd.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('align', 'right')} {...tip(t('cmd.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
-                    <button className="cusc-btn compact" onClick={() => onCommand('toggleWrap')} {...tip('Wrap Text')}>Wrap</button>
+                    <button className={`cusc-btn compact ${excelUiState?.align === 'left' ? 'active-fmt' : ''}`} onClick={() => onCommand('align', 'left')} {...tip(t('cmd.alignLeft'))}><FluentIcon name="align-left" size={16} /></button>
+                    <button className={`cusc-btn compact ${excelUiState?.align === 'center' ? 'active-fmt' : ''}`} onClick={() => onCommand('align', 'center')} {...tip(t('cmd.alignCenter'))}><FluentIcon name="align-center" size={16} /></button>
+                    <button className={`cusc-btn compact ${excelUiState?.align === 'right' ? 'active-fmt' : ''}`} onClick={() => onCommand('align', 'right')} {...tip(t('cmd.alignRight'))}><FluentIcon name="align-right" size={16} /></button>
+                    <button className={`cusc-btn compact ${excelUiState?.wrap ? 'active-fmt' : ''}`} onClick={() => onCommand('toggleWrap')} {...tip('Wrap Text')}>Wrap</button>
                     <div ref={borderWrapRef} style={{ position: 'relative', display: 'inline-flex' }}>
                       <button
                         className="cusc-btn compact"
@@ -817,11 +819,20 @@ export const Ribbon: React.FC<RibbonProps> = ({
                             { id: 'all', label: lang === 'vi' ? 'Tất cả viền (All Borders)' : 'All Borders', svg: <><rect x="2" y="2" width="12" height="12" stroke="#111" strokeWidth="1.4" /><line x1="8" y1="2" x2="8" y2="14" stroke="#111" strokeWidth="1.2" /><line x1="2" y1="8" x2="14" y2="8" stroke="#111" strokeWidth="1.2" /></> },
                             { id: 'outside', label: lang === 'vi' ? 'Viền ngoài (Outside)' : 'Outside Borders', svg: <><rect x="2" y="2" width="12" height="12" stroke="#111" strokeWidth="1.6" /><line x1="8" y1="3" x2="8" y2="13" stroke="#ccc" strokeDasharray="2 1" /><line x1="3" y1="8" x2="13" y2="8" stroke="#ccc" strokeDasharray="2 1" /></> },
                             { id: 'inside', label: lang === 'vi' ? 'Viền trong (Inside)' : 'Inside Borders', svg: <><rect x="2" y="2" width="12" height="12" stroke="#ccc" strokeDasharray="2 1" /><line x1="8" y1="2" x2="8" y2="14" stroke="#111" strokeWidth="1.5" /><line x1="2" y1="8" x2="14" y2="8" stroke="#111" strokeWidth="1.5" /></> },
-                          ].map((b) => (
+                          ].map((b) => {
+                            const brd = excelUiState?.borders;
+                            const isBActive =
+                              (b.id === 'bottom' && brd?.bottom) ||
+                              (b.id === 'top' && brd?.top) ||
+                              (b.id === 'left' && brd?.left) ||
+                              (b.id === 'right' && brd?.right) ||
+                              (b.id === 'all' && brd?.top && brd?.right && brd?.bottom && brd?.left);
+                            return (
                             <button
                               key={b.id}
                               type="button"
-                              className="cusc-border-menu-item"
+                              className={`cusc-border-menu-item ${isBActive ? 'active-fmt' : ''}`}
+                              style={isBActive ? { background: '#e6f4ec', color: '#107c41', fontWeight: 600 } : undefined}
                               onClick={() => {
                                 onCommand('setBorder', b.id);
                                 setBorderMenuOpen(false);
@@ -830,7 +841,8 @@ export const Ribbon: React.FC<RibbonProps> = ({
                               <svg width="15" height="15" viewBox="0 0 16 16" fill="none">{b.svg}</svg>
                               <span>{b.label}</span>
                             </button>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -1086,17 +1098,29 @@ export const Ribbon: React.FC<RibbonProps> = ({
               {currentTab.groups.map((grp) => (
                 <div key={grp.title} className="cusc-ribbon-group">
                   <div className="cusc-ribbon-controls">
-                    {grp.items.map((item) => (
+                    {grp.items.map((item) => {
+                      const isItemActive =
+                        (item.command === 'formatPainter' && formatPainterActive) ||
+                        (module === 'excel' && excelUiState && (
+                          (item.command === 'toggleGridlines' && excelUiState.showGridlines) ||
+                          (item.command === 'toggleFormulaBar' && excelUiState.showFormulaBar) ||
+                          (item.command === 'toggleHeadings' && excelUiState.showHeadings) ||
+                          (item.command === 'toggleShowFormulas' && excelUiState.showFormulasMode) ||
+                          (item.command === 'toggleFreezeTopRow' && excelUiState.freezeTopRow) ||
+                          (item.command === 'setOrientation' && item.value === excelUiState.orientation)
+                        ));
+                      return (
                       <button
                         key={item.id}
-                        className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.large ? 'large' : ''} ${item.compact ? 'compact' : ''} ${item.command === 'formatPainter' && formatPainterActive ? 'active-fmt' : ''}`}
+                        className={`cusc-btn ${item.primary ? 'primary' : ''} ${item.large ? 'large' : ''} ${item.compact ? 'compact' : ''} ${isItemActive ? 'active-fmt' : ''}`}
                         onClick={() => item.command && onCommand(item.command, item.value)}
                         {...tip(item.tooltipTitle || item.label, item.tooltipDesc, item.shortcut)}
                       >
                         {item.icon && <FluentIcon name={item.icon} size={item.large ? 22 : 17} />}
                         {item.label && <span>{item.label}</span>}
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                   <div className="cusc-ribbon-group-title">{grp.title}</div>
                 </div>
