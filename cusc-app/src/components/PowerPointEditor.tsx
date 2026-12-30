@@ -106,6 +106,9 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
     const [activeIdx, setActiveIdx] = useState(0);
     const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
     const [editingBoxId, setEditingBoxId] = useState<string | null>(null);
+    const [pptViewMode, setPptViewMode] = useState<'normal' | 'sorter'>('normal');
+    const [showNotes, setShowNotes] = useState(true);
+    const [pptZoom, setPptZoom] = useState(100);
 
     // Show modes
     const [showMode, setShowMode] = useState<'none' | 'fullscreen' | 'presenter'>('none');
@@ -850,26 +853,105 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
           ))}
         </div>
         <div className="cusc-ppt-stage">
-          <div
-            className="cusc-ppt-canvas-wrap"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) {
-                setSelectedBoxId(null);
-                setEditingBoxId(null);
-              }
-            }}
-          >
+          {pptViewMode === 'sorter' ? (
             <div
-              ref={stageSlideRef}
-              key={`${activeIdx}-${previewKey}`}
-              className={`cusc-ppt-slide slide-${current.theme} ${trClass} ${copiedStyle ? 'format-painting' : ''}`}
-              onMouseDown={(e) => {
-                if (e.target === e.currentTarget) {
-                  setSelectedBoxId(null);
-                  setEditingBoxId(null);
-                }
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                padding: 20,
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                gap: 16,
+                alignContent: 'start',
+                background: '#f1f5f9',
               }}
             >
+              {slides.map((s, i) => (
+                <div
+                  key={s.id}
+                  onClick={() => {
+                    setActiveIdx(i);
+                    setPptViewMode('normal');
+                  }}
+                  style={{
+                    cursor: 'pointer',
+                    background: '#fff',
+                    borderRadius: 6,
+                    padding: 8,
+                    border: i === activeIdx ? '2px solid #c43e1c' : '1px solid #cbd5e1',
+                    boxShadow: i === activeIdx ? '0 2px 10px rgba(196,62,28,0.18)' : '0 1px 3px rgba(0,0,0,0.08)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <div
+                    className={`cusc-ppt-slide slide-${s.theme}`}
+                    style={{
+                      width: '100%',
+                      aspectRatio: '16 / 9',
+                      minHeight: 0,
+                      height: 'auto',
+                      position: 'relative',
+                      overflow: 'hidden',
+                      borderRadius: 4,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {(s.boxes || buildDefaultBoxes(s)).map((b) => (
+                      <div
+                        key={b.id}
+                        style={{
+                          position: 'absolute',
+                          left: `${b.x}%`,
+                          top: `${b.y}%`,
+                          width: `${b.w}%`,
+                          height: `${b.h}%`,
+                          fontSize: Math.max(6, Math.round((b.fontSize || 18) * 0.28)),
+                          fontWeight: b.bold ? 700 : 400,
+                          textAlign: b.align || 'left',
+                          color: b.color || 'inherit',
+                          overflow: 'hidden',
+                          whiteSpace: 'pre-line',
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        {b.text}
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, color: '#475569' }}>
+                    <span style={{ fontWeight: 700, color: i === activeIdx ? '#c43e1c' : '#334155' }}>
+                      {lang === 'vi' ? `Trang ${i + 1}` : `Slide ${i + 1}`}
+                    </span>
+                    <span style={{ fontSize: 10.5, opacity: 0.75 }}>{s.transition || 'none'}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div
+                className="cusc-ppt-canvas-wrap"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) {
+                    setSelectedBoxId(null);
+                    setEditingBoxId(null);
+                  }
+                }}
+              >
+                <div
+                  ref={stageSlideRef}
+                  key={`${activeIdx}-${previewKey}`}
+                  className={`cusc-ppt-slide slide-${current.theme} ${trClass} ${copiedStyle ? 'format-painting' : ''}`}
+                  style={{ zoom: `${pptZoom}%` }}
+                  onMouseDown={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setSelectedBoxId(null);
+                      setEditingBoxId(null);
+                    }
+                  }}
+                >
               {currentBoxes.map((b) => {
                 const isSel = selectedBoxId === b.id;
                 const isEdit = editingBoxId === b.id;
@@ -972,13 +1054,119 @@ export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPo
               })}
             </div>
           </div>
-          <div className="cusc-ppt-notes">
-            <span style={{ fontSize: 11, fontWeight: 600, color: '#666' }}>Speaker Notes</span>
-            <textarea
-              value={current.notes}
-              placeholder="Ghi chú trình chiếu..."
-              onChange={(e) => updateCurrent({ notes: e.target.value })}
-            />
+          {showNotes && (
+            <div className="cusc-ppt-notes">
+              <span style={{ fontSize: 11, fontWeight: 600, color: '#666' }}>Speaker Notes</span>
+              <textarea
+                value={current.notes}
+                placeholder="Ghi chú trình chiếu..."
+                onChange={(e) => updateCurrent({ notes: e.target.value })}
+              />
+            </div>
+          )}
+            </>
+          )}
+          <div className="cusc-page-badge-bar">
+            <div className="cusc-footer-group">
+              <button
+                type="button"
+                className="cusc-footer-pill"
+                disabled={activeIdx <= 0}
+                onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
+                title={lang === 'vi' ? 'Slide trước' : 'Previous Slide'}
+              >
+                ◀
+              </button>
+              <span style={{ fontSize: 11.5, fontWeight: 600, padding: '0 4px' }}>
+                {lang === 'vi' ? `Slide ${activeIdx + 1} / ${slides.length}` : `Slide ${activeIdx + 1} of ${slides.length}`}
+              </span>
+              <button
+                type="button"
+                className="cusc-footer-pill"
+                disabled={activeIdx >= slides.length - 1}
+                onClick={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))}
+                title={lang === 'vi' ? 'Slide tiếp' : 'Next Slide'}
+              >
+                ▶
+              </button>
+              <button
+                type="button"
+                className={`cusc-footer-pill ${showNotes ? 'active' : ''}`}
+                onClick={() => setShowNotes((v) => !v)}
+                title={lang === 'vi' ? 'Bật/Tắt Ghi chú diễn giả' : 'Toggle Speaker Notes'}
+              >
+                📝 {lang === 'vi' ? 'Ghi chú' : 'Notes'}
+              </button>
+            </div>
+            <div className="cusc-footer-group">
+              <button
+                type="button"
+                className={`cusc-footer-pill ${pptViewMode === 'normal' ? 'active' : ''}`}
+                onClick={() => setPptViewMode('normal')}
+                title={lang === 'vi' ? 'Chế độ Thường' : 'Normal View'}
+              >
+                ◧ {lang === 'vi' ? 'Thường' : 'Normal'}
+              </button>
+              <button
+                type="button"
+                className={`cusc-footer-pill ${pptViewMode === 'sorter' ? 'active' : ''}`}
+                onClick={() => setPptViewMode('sorter')}
+                title={lang === 'vi' ? 'Sắp xếp Slide' : 'Slide Sorter'}
+              >
+                ⊞ {lang === 'vi' ? 'Sắp xếp' : 'Slide Sorter'}
+              </button>
+              <button
+                type="button"
+                className="cusc-footer-pill"
+                onClick={() => {
+                  setAnimStep(0);
+                  setElapsedSec(0);
+                  setPreviewKey((k) => k + 1);
+                  setShowMode('presenter');
+                }}
+                title={lang === 'vi' ? 'Chế độ Diễn giả' : 'Presenter View'}
+              >
+                🎤 {lang === 'vi' ? 'Diễn giả' : 'Presenter'}
+              </button>
+              <button
+                type="button"
+                className="cusc-footer-pill"
+                onClick={() => {
+                  setAnimStep(0);
+                  setElapsedSec(0);
+                  setPreviewKey((k) => k + 1);
+                  setShowMode('fullscreen');
+                }}
+                title={lang === 'vi' ? 'Trình chiếu (F5)' : 'Slide Show (F5)'}
+              >
+                ▶ {lang === 'vi' ? 'Trình chiếu' : 'Slide Show'}
+              </button>
+              <div className="cusc-footer-zoom">
+                <button
+                  type="button"
+                  className="cusc-footer-zoom-btn"
+                  onClick={() => setPptZoom((z) => Math.max(50, z - 10))}
+                  title="Zoom Out"
+                >
+                  −
+                </button>
+                <span
+                  style={{ cursor: 'pointer', minWidth: 38, textAlign: 'center', fontSize: 11.5 }}
+                  onClick={() => setPptZoom(100)}
+                  title={lang === 'vi' ? 'Đặt lại 100%' : 'Reset 100%'}
+                >
+                  {pptZoom}%
+                </span>
+                <button
+                  type="button"
+                  className="cusc-footer-zoom-btn"
+                  onClick={() => setPptZoom((z) => Math.min(200, z + 10))}
+                  title="Zoom In"
+                >
+                  +
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
