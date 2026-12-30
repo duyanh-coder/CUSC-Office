@@ -467,6 +467,7 @@ export const App: React.FC = () => {
             health={health}
             recentFiles={recentFiles}
             onCreateDoc={openOrFocusModule}
+            onCreateWithTemplate={(mod, title, html) => createDocTab(mod, title, html)}
             onOpenLocalFile={handleOpenLocalFile}
             onPrintPdf={() => window.print()}
           />
