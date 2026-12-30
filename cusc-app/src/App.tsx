@@ -435,6 +435,12 @@ export const App: React.FC = () => {
               key={tab.id}
               className={`cusc-doctab ${activeId === tab.id ? 'active' : ''}`}
               title={tab.title}
+              onMouseDown={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
+                  closeTab(tab.id, e);
+                }
+              }}
               onClick={() => {
                 setActiveId(tab.id);
                 setActiveRibbonTab('home');
