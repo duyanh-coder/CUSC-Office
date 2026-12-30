@@ -14,6 +14,7 @@ export interface ExcelEditorHandle {
 interface ExcelEditorProps {
   docTitle: string;
   lang: Lang;
+  initialCells?: Record<string, SheetCell>;
   onStatsChange: (stats: string) => void;
   onFormatPainterChange?: (active: boolean) => void;
   onUiStateChange?: (state: ExcelUiState) => void;
@@ -356,14 +357,14 @@ function formatCellValue(val: string, fmt?: SheetCell['numberFormat']): string {
 }
 
 export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>(
-  ({ docTitle, lang, onStatsChange, onFormatPainterChange, onUiStateChange, onDirty, onSaved }, ref) => {
+  ({ docTitle, lang, initialCells, onStatsChange, onFormatPainterChange, onUiStateChange, onDirty, onSaved }, ref) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const gridWrapRef = useRef<HTMLDivElement>(null);
 
-    const [sheets, setSheets] = useState<SheetData[]>([
+    const [sheets, setSheets] = useState<SheetData[]>(() => [
       {
         name: 'Sheet1',
-        cells: {
+        cells: initialCells ?? {
           A1: { raw: 'Hạng mục', bold: true, bg: '#e6f4ec' },
           B1: { raw: 'Số lượng', bold: true, align: 'right', bg: '#e6f4ec' },
           C1: { raw: 'Đơn giá', bold: true, align: 'right', bg: '#e6f4ec' },

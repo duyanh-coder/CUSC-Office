@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { EditorModule, HealthStats, Lang, LocalFileInfo } from '../types';
+import { EditorModule, HealthStats, Lang, LocalFileInfo, SheetCell, SlideItem } from '../types';
 import { ExcelBadgeIcon, FluentIcon, PdfBadgeIcon, PowerPointBadgeIcon, WordBadgeIcon } from '../icons/Office2024Icons';
 import { createTranslator } from '../i18n/translations';
 
@@ -8,7 +8,11 @@ interface BackstageHomeProps {
   health: HealthStats;
   recentFiles: LocalFileInfo[];
   onCreateDoc: (mod: EditorModule) => void;
-  onCreateWithTemplate?: (mod: EditorModule, title?: string, initialHtml?: string) => void;
+  onCreateWithTemplate?: (
+    mod: EditorModule,
+    title?: string,
+    data?: { html?: string; cells?: Record<string, SheetCell>; slides?: SlideItem[] }
+  ) => void;
   onOpenLocalFile: (file: File) => void;
   onPrintPdf: () => void;
 }
@@ -90,18 +94,123 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
     },
   ];
 
-  const excelTemplates = [
-    { id: 'blank', title: lang === 'vi' ? 'Bảng tính trống (Blank)' : 'Blank Workbook', desc: lang === 'vi' ? 'Tạo bảng tính .xlsx mới.' : 'Start a new spreadsheet.' },
-    { id: 'invoice', title: lang === 'vi' ? 'Bảng kê & Hóa đơn' : 'Sales & Invoice', desc: lang === 'vi' ? 'Số lượng, đơn giá, thành tiền.' : 'Quantities, prices & totals.' },
-    { id: 'budget', title: lang === 'vi' ? 'Quản lý ngân sách' : 'Monthly Budget', desc: lang === 'vi' ? 'Theo dõi thu chi hàng tháng.' : 'Track income & expenses.' },
-    { id: 'attendance', title: lang === 'vi' ? 'Bảng chấm công' : 'Attendance Sheet', desc: lang === 'vi' ? 'Theo dõi ngày công nhân sự.' : 'Daily employee attendance.' },
+  const excelTemplates: { id: string; title: string; desc: string; cells: Record<string, SheetCell> }[] = [
+    {
+      id: 'blank',
+      title: lang === 'vi' ? 'Bảng tính trống (Blank)' : 'Blank Workbook',
+      desc: lang === 'vi' ? 'Tạo bảng tính .xlsx trống.' : 'Start a clean blank spreadsheet.',
+      cells: {},
+    },
+    {
+      id: 'invoice',
+      title: lang === 'vi' ? 'Bảng kê & Hóa đơn' : 'Sales & Invoice',
+      desc: lang === 'vi' ? 'Số lượng, đơn giá, thành tiền.' : 'Quantities, prices & totals.',
+      cells: {
+        A1: { raw: 'Hạng mục / Sản phẩm', bold: true, bg: '#107c41', color: '#ffffff' },
+        B1: { raw: 'Số lượng', bold: true, align: 'right', bg: '#107c41', color: '#ffffff' },
+        C1: { raw: 'Đơn giá', bold: true, align: 'right', bg: '#107c41', color: '#ffffff' },
+        D1: { raw: 'Thành tiền', bold: true, align: 'right', bg: '#107c41', color: '#ffffff' },
+        A2: { raw: 'Sản phẩm A' },
+        B2: { raw: '10', align: 'right' },
+        C2: { raw: '150000', align: 'right', numberFormat: 'currency' },
+        D2: { raw: '=B2*C2', align: 'right', numberFormat: 'currency' },
+        A3: { raw: 'Sản phẩm B' },
+        B3: { raw: '5', align: 'right' },
+        C3: { raw: '200000', align: 'right', numberFormat: 'currency' },
+        D3: { raw: '=B3*C3', align: 'right', numberFormat: 'currency' },
+        A4: { raw: 'Tổng cộng', bold: true, bg: '#e6f4ec' },
+        D4: { raw: '=SUM(D2:D3)', bold: true, align: 'right', numberFormat: 'currency', bg: '#e6f4ec' },
+      },
+    },
+    {
+      id: 'budget',
+      title: lang === 'vi' ? 'Quản lý ngân sách' : 'Monthly Budget',
+      desc: lang === 'vi' ? 'Theo dõi thu chi hàng tháng.' : 'Track income & expenses.',
+      cells: {
+        A1: { raw: 'Khoản mục chi tiêu', bold: true, bg: '#107c41', color: '#ffffff' },
+        B1: { raw: 'Dự kiến', bold: true, align: 'right', bg: '#107c41', color: '#ffffff' },
+        C1: { raw: 'Thực tế', bold: true, align: 'right', bg: '#107c41', color: '#ffffff' },
+        D1: { raw: 'Chênh lệch', bold: true, align: 'right', bg: '#107c41', color: '#ffffff' },
+        A2: { raw: 'Vận hành & Hạ tầng' },
+        B2: { raw: '12000000', align: 'right', numberFormat: 'currency' },
+        C2: { raw: '10500000', align: 'right', numberFormat: 'currency' },
+        D2: { raw: '=B2-C2', align: 'right', numberFormat: 'currency' },
+        A3: { raw: 'Nhân sự & Đào tạo' },
+        B3: { raw: '25000000', align: 'right', numberFormat: 'currency' },
+        C3: { raw: '24000000', align: 'right', numberFormat: 'currency' },
+        D3: { raw: '=B3-C3', align: 'right', numberFormat: 'currency' },
+        A4: { raw: 'Tổng cộng', bold: true, bg: '#e6f4ec' },
+        B4: { raw: '=SUM(B2:B3)', bold: true, align: 'right', numberFormat: 'currency', bg: '#e6f4ec' },
+        C4: { raw: '=SUM(C2:C3)', bold: true, align: 'right', numberFormat: 'currency', bg: '#e6f4ec' },
+        D4: { raw: '=SUM(D2:D3)', bold: true, align: 'right', numberFormat: 'currency', bg: '#e6f4ec' },
+      },
+    },
+    {
+      id: 'attendance',
+      title: lang === 'vi' ? 'Bảng chấm công' : 'Attendance Sheet',
+      desc: lang === 'vi' ? 'Theo dõi ngày công nhân sự.' : 'Daily employee attendance.',
+      cells: {
+        A1: { raw: 'Họ và tên', bold: true, bg: '#107c41', color: '#ffffff' },
+        B1: { raw: 'T2', bold: true, align: 'center', bg: '#107c41', color: '#ffffff' },
+        C1: { raw: 'T3', bold: true, align: 'center', bg: '#107c41', color: '#ffffff' },
+        D1: { raw: 'T4', bold: true, align: 'center', bg: '#107c41', color: '#ffffff' },
+        E1: { raw: 'T5', bold: true, align: 'center', bg: '#107c41', color: '#ffffff' },
+        F1: { raw: 'T6', bold: true, align: 'center', bg: '#107c41', color: '#ffffff' },
+        G1: { raw: 'Tổng công', bold: true, align: 'right', bg: '#107c41', color: '#ffffff' },
+        A2: { raw: 'Nguyễn Văn A' },
+        B2: { raw: 'X', align: 'center' },
+        C2: { raw: 'X', align: 'center' },
+        D2: { raw: 'X', align: 'center' },
+        E2: { raw: 'X', align: 'center' },
+        F2: { raw: 'X', align: 'center' },
+        G2: { raw: '=COUNTA(B2:F2)', bold: true, align: 'right' },
+        A3: { raw: 'Trần Thị B' },
+        B3: { raw: 'X', align: 'center' },
+        C3: { raw: 'X', align: 'center' },
+        D3: { raw: 'X', align: 'center' },
+        E3: { raw: 'X', align: 'center' },
+        G3: { raw: '=COUNTA(B3:F3)', bold: true, align: 'right' },
+      },
+    },
   ];
 
-  const pptTemplates = [
-    { id: 'blank', title: lang === 'vi' ? 'Trình chiếu trống (Blank)' : 'Blank Presentation', desc: lang === 'vi' ? 'Tạo slide 16:9 mới.' : 'Start a new 16:9 deck.' },
-    { id: 'pitch', title: lang === 'vi' ? 'Giới thiệu dự án' : 'Business Pitch', desc: lang === 'vi' ? 'Mục tiêu, giải pháp, lộ trình.' : 'Problem, solution & roadmap.' },
-    { id: 'review', title: lang === 'vi' ? 'Báo cáo định kỳ' : 'Quarterly Review', desc: lang === 'vi' ? 'Tổng hợp KPI & kế hoạch.' : 'KPI highlights & next steps.' },
-    { id: 'training', title: lang === 'vi' ? 'Bài giảng đào tạo' : 'Training Deck', desc: lang === 'vi' ? 'Nội dung bài học & thực hành.' : 'Lesson outline & exercises.' },
+  const pptTemplates: { id: string; title: string; desc: string; slides: SlideItem[] }[] = [
+    {
+      id: 'blank',
+      title: lang === 'vi' ? 'Trình chiếu trống (Blank)' : 'Blank Presentation',
+      desc: lang === 'vi' ? 'Tạo slide 16:9 trống.' : 'Start a clean blank deck.',
+      slides: [
+        { id: '1', title: 'Tiêu đề bài trình chiếu', subtitle: 'Nhấp để nhập tiêu đề phụ', body: '', notes: '', theme: 'light', layout: 'title' },
+      ],
+    },
+    {
+      id: 'pitch',
+      title: lang === 'vi' ? 'Giới thiệu dự án' : 'Business Pitch',
+      desc: lang === 'vi' ? 'Mục tiêu, giải pháp, lộ trình.' : 'Problem, solution & roadmap.',
+      slides: [
+        { id: '1', title: 'ĐỀ ÁN PHÁT TRIỂN SẢN PHẨM', subtitle: 'Giải pháp tối ưu & Lộ trình triển khai', body: '• Đơn vị thực hiện: CUSC\n• Năm 2026', notes: '', theme: 'blue', layout: 'title' },
+        { id: '2', title: '1. Vấn đề & Giải pháp', subtitle: 'Tổng quan thị trường', body: '• Thách thức hiện tại\n• Giải pháp đề xuất\n• Giá trị cốt lõi mang lại', notes: '', theme: 'light', layout: 'title-content' },
+        { id: '3', title: '2. Lộ trình thực hiện', subtitle: 'Kế hoạch 3 giai đoạn', body: '• Giai đoạn 1: Khảo sát & Thiết kế\n• Giai đoạn 2: Triển khai\n• Giai đoạn 3: Vận hành & Mở rộng', notes: '', theme: 'light', layout: 'title-content' },
+      ],
+    },
+    {
+      id: 'review',
+      title: lang === 'vi' ? 'Báo cáo định kỳ' : 'Quarterly Review',
+      desc: lang === 'vi' ? 'Tổng hợp KPI & kế hoạch.' : 'KPI highlights & next steps.',
+      slides: [
+        { id: '1', title: 'BÁO CÁO KẾT QUẢ HOẠT ĐỘNG', subtitle: 'Tổng hợp chỉ số KPI định kỳ', body: '• Tăng trưởng doanh thu: +18%\n• Mức độ hài lòng: 95%', notes: '', theme: 'dark', layout: 'title' },
+        { id: '2', title: 'Kết quả nổi bật', subtitle: 'Các chỉ tiêu chính', body: '• Hoàn thành 100% mục tiêu quý\n• Tối ưu chi phí vận hành 15%', notes: '', theme: 'light', layout: 'title-content' },
+      ],
+    },
+    {
+      id: 'training',
+      title: lang === 'vi' ? 'Bài giảng đào tạo' : 'Training Deck',
+      desc: lang === 'vi' ? 'Nội dung bài học & thực hành.' : 'Lesson outline & exercises.',
+      slides: [
+        { id: '1', title: 'BÀI GIẢNG CHUYÊN ĐỀ', subtitle: 'Giảng viên: ... | Khoa / Bộ môn', body: '• Mục tiêu học tập\n• Tài liệu tham khảo', notes: '', theme: 'blue', layout: 'title' },
+        { id: '2', title: 'Nội dung chính', subtitle: 'Phần 1 — Kiến thức nền tảng', body: '1. Khái niệm cơ bản\n2. Ví dụ minh họa\n3. Bài tập thực hành', notes: '', theme: 'light', layout: 'title-content' },
+      ],
+    },
   ];
 
   const filteredRecent = recentFiles.filter((f) => {
@@ -112,13 +221,16 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
     return true;
   });
 
-  const handleLaunchNew = (title?: string, html?: string) => {
+  const handleLaunchNew = (
+    title?: string,
+    data?: { html?: string; cells?: Record<string, SheetCell>; slides?: SlideItem[] }
+  ) => {
     if (selectedApp === 'pdf') {
       onPrintPdf();
       return;
     }
     if (onCreateWithTemplate) {
-      onCreateWithTemplate(selectedApp, title, html);
+      onCreateWithTemplate(selectedApp, title, data);
     } else {
       onCreateDoc(selectedApp);
     }
@@ -587,7 +699,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
                 type="button"
                 className="cusc-btn primary"
                 style={{ background: activeMeta.accent, color: '#fff', padding: '7px 16px', borderRadius: 7 }}
-                onClick={() => handleLaunchNew()}
+                onClick={() => handleLaunchNew(undefined, selectedApp === 'word' ? { html: '<p><br></p>' } : selectedApp === 'excel' ? { cells: {} } : selectedApp === 'powerpoint' ? { slides: pptTemplates[0].slides } : undefined)}
               >
                 <FluentIcon name="plus" size={15} />
                 <span>{selectedApp === 'pdf' ? (lang === 'vi' ? 'Xuất / In PDF' : 'Export / Print PDF') : (lang === 'vi' ? 'Tạo mới (New Blank)' : 'New Blank')}</span>
@@ -602,7 +714,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
           <div className="cusc-home-tpl-grid">
             {selectedApp === 'word' &&
               wordTemplates.map((tpl) => (
-                <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(undefined, tpl.html)}>
+                <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(undefined, { html: tpl.html ?? '<p><br></p>' })}>
                   <div className="cusc-home-tpl-thumb">
                     {renderTemplateThumb('word', tpl.id)}
                   </div>
@@ -612,7 +724,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
               ))}
             {selectedApp === 'excel' &&
               excelTemplates.map((tpl) => (
-                <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(tpl.id === 'blank' ? undefined : `${tpl.title}.xlsx`)}>
+                <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(tpl.id === 'blank' ? undefined : `${tpl.title}.xlsx`, { cells: tpl.cells })}>
                   <div className="cusc-home-tpl-thumb">
                     {renderTemplateThumb('excel', tpl.id)}
                   </div>
@@ -622,7 +734,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
               ))}
             {selectedApp === 'powerpoint' &&
               pptTemplates.map((tpl) => (
-                <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(tpl.id === 'blank' ? undefined : `${tpl.title}.pptx`)}>
+                <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(tpl.id === 'blank' ? undefined : `${tpl.title}.pptx`, { slides: tpl.slides })}>
                   <div className="cusc-home-tpl-thumb">
                     {renderTemplateThumb('powerpoint', tpl.id)}
                   </div>

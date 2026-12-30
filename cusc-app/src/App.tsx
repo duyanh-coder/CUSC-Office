@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppModule, DocumentTab, EditorModule, ExcelUiState, HealthStats, Lang, LocalFileInfo, OfficeOptions, PaperSizeKey, SelectionFormatState, WordContextType } from './types';
+import { AppModule, DocumentTab, EditorModule, ExcelUiState, HealthStats, Lang, LocalFileInfo, OfficeOptions, PaperSizeKey, SelectionFormatState, SheetCell, SlideItem, WordContextType } from './types';
 import { createTranslator } from './i18n/translations';
 import { isNativeDesktop, nativeWindowAction, onNativeWindowState } from './utils/nativeBridge';
 import {
@@ -154,13 +154,29 @@ export const App: React.FC = () => {
   const currentTab = tabs.find((t) => t.id === activeId);
   const currentModule: AppModule = currentTab ? currentTab.module : 'home';
 
-  const createDocTab = (mod: EditorModule, customTitle?: string, initialHtml?: string) => {
+  const createDocTab = (
+    mod: EditorModule,
+    customTitle?: string,
+    initialData?: string | { html?: string; cells?: Record<string, SheetCell>; slides?: SlideItem[] }
+  ) => {
     const id = `tab-${Date.now()}`;
     const ext = mod === 'word' ? 'docx' : mod === 'excel' ? 'xlsx' : 'pptx';
     const prefix = mod === 'word' ? 'Document' : mod === 'excel' ? 'Book' : 'Presentation';
     const count = tabs.filter((t) => t.module === mod).length + 1;
     const title = customTitle || `${prefix}${count}.${ext}`;
-    setTabs((prev) => [...prev, { id, title, module: mod, dirty: false, initialHtml }]);
+    const payload = typeof initialData === 'string' ? { html: initialData } : (initialData || {});
+    setTabs((prev) => [
+      ...prev,
+      {
+        id,
+        title,
+        module: mod,
+        dirty: false,
+        initialHtml: payload.html,
+        initialCells: payload.cells,
+        initialSlides: payload.slides,
+      },
+    ]);
     setActiveId(id);
     setActiveRibbonTab('home');
     return id;
@@ -467,7 +483,7 @@ export const App: React.FC = () => {
             health={health}
             recentFiles={recentFiles}
             onCreateDoc={openOrFocusModule}
-            onCreateWithTemplate={(mod, title, html) => createDocTab(mod, title, html)}
+            onCreateWithTemplate={(mod, title, data) => createDocTab(mod, title, data)}
             onOpenLocalFile={handleOpenLocalFile}
             onPrintPdf={() => window.print()}
           />
@@ -507,6 +523,7 @@ export const App: React.FC = () => {
                 }}
                 docTitle={tab.title}
                 lang={lang}
+                initialCells={tab.initialCells}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
                 onFormatPainterChange={(active) => activeId === tab.id && setFormatPainterActive(active)}
                 onUiStateChange={(st) => activeId === tab.id && setExcelUiState(st)}
@@ -520,6 +537,7 @@ export const App: React.FC = () => {
                   pptRefs.current[tab.id] = el;
                 }}
                 docTitle={tab.title}
+                initialSlides={tab.initialSlides}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
                 onFormatPainterChange={(active) => activeId === tab.id && setFormatPainterActive(active)}
               />

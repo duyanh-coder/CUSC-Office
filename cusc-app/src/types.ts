@@ -9,6 +9,8 @@ export interface DocumentTab {
   module: EditorModule;
   dirty?: boolean;
   initialHtml?: string;
+  initialCells?: Record<string, SheetCell>;
+  initialSlides?: SlideItem[];
 }
 
 export interface OfficeOptions {

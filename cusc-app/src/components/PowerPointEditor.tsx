@@ -9,6 +9,7 @@ export interface PowerPointEditorHandle {
 
 interface PowerPointEditorProps {
   docTitle: string;
+  initialSlides?: SlideItem[];
   onStatsChange: (stats: string) => void;
   onFormatPainterChange?: (active: boolean) => void;
 }
@@ -18,9 +19,9 @@ function escapeXml(str: string) {
 }
 
 export const PowerPointEditor = React.forwardRef<PowerPointEditorHandle, PowerPointEditorProps>(
-  ({ docTitle, onStatsChange, onFormatPainterChange }, ref) => {
+  ({ docTitle, initialSlides, onStatsChange, onFormatPainterChange }, ref) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const [slides, setSlides] = useState<SlideItem[]>([
+    const [slides, setSlides] = useState<SlideItem[]>(() => initialSlides ?? [
       {
         id: '1',
         title: 'CUSC OFFICE',
