@@ -124,6 +124,202 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
     }
   };
 
+  const renderTemplateThumb = (app: HomeSection, id: string) => {
+    if (app === 'word') {
+      const pageStyle: React.CSSProperties = {
+        width: 66,
+        height: 86,
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        borderRadius: 3,
+        boxShadow: '0 2px 6px rgba(15,23,42,0.08)',
+        padding: 7,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 4,
+      };
+      if (id === 'blank') return <div style={pageStyle} />;
+      if (id === 'minutes') {
+        return (
+          <div style={pageStyle}>
+            <div style={{ height: 5, width: '70%', margin: '0 auto', background: '#185abd', borderRadius: 2 }} />
+            <div style={{ height: 2.5, width: '85%', background: '#cbd5e1', borderRadius: 1 }} />
+            <div style={{ height: 2.5, width: '60%', background: '#e2e8f0', borderRadius: 1 }} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 2, marginTop: 3 }}>
+              {Array.from({ length: 9 }).map((_, i) => (
+                <div key={i} style={{ height: 5, background: i < 3 ? '#dbeafe' : '#f1f5f9', border: '1px solid #cbd5e1' }} />
+              ))}
+            </div>
+          </div>
+        );
+      }
+      if (id === 'report') {
+        return (
+          <div style={pageStyle}>
+            <div style={{ height: 10, background: '#185abd', borderRadius: 2 }} />
+            <div style={{ height: 3, width: '90%', background: '#94a3b8', borderRadius: 1 }} />
+            <div style={{ height: 3, width: '75%', background: '#cbd5e1', borderRadius: 1 }} />
+            <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', height: 22, marginTop: 'auto', padding: '0 4px', borderBottom: '1px solid #cbd5e1' }}>
+              <div style={{ flex: 1, height: '55%', background: '#60a5fa' }} />
+              <div style={{ flex: 1, height: '85%', background: '#2563eb' }} />
+              <div style={{ flex: 1, height: '65%', background: '#93c5fd' }} />
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div style={{ ...pageStyle, flexDirection: 'row', padding: 0, overflow: 'hidden' }}>
+          <div style={{ width: 20, background: '#185abd', padding: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#ffffff' }} />
+            <div style={{ width: '100%', height: 2, background: 'rgba(255,255,255,0.6)' }} />
+            <div style={{ width: '80%', height: 2, background: 'rgba(255,255,255,0.4)' }} />
+          </div>
+          <div style={{ flex: 1, padding: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ height: 4, width: '75%', background: '#334155', borderRadius: 1 }} />
+            <div style={{ height: 2.5, width: '95%', background: '#cbd5e1' }} />
+            <div style={{ height: 2.5, width: '85%', background: '#cbd5e1' }} />
+            <div style={{ height: 2.5, width: '65%', background: '#e2e8f0' }} />
+          </div>
+        </div>
+      );
+    }
+
+    if (app === 'excel') {
+      const sheetStyle: React.CSSProperties = {
+        width: 112,
+        height: 78,
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        borderRadius: 3,
+        boxShadow: '0 2px 6px rgba(15,23,42,0.07)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      };
+      if (id === 'blank') {
+        return (
+          <div style={sheetStyle}>
+            <div style={{ height: 11, background: '#f1f5f9', borderBottom: '1px solid #cbd5e1', display: 'grid', gridTemplateColumns: '14px repeat(4, 1fr)' }}>
+              <div style={{ borderRight: '1px solid #cbd5e1' }} />
+              {['A', 'B', 'C', 'D'].map((col) => (
+                <div key={col} style={{ fontSize: 6.5, color: '#64748b', textAlign: 'center', lineHeight: '11px', borderRight: '1px solid #e2e8f0' }}>{col}</div>
+              ))}
+            </div>
+            <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '14px repeat(4, 1fr)', gridTemplateRows: 'repeat(4, 1fr)' }}>
+              {Array.from({ length: 20 }).map((_, i) => (
+                <div key={i} style={{ borderRight: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', background: i % 5 === 0 ? '#f8fafc' : '#fff' }} />
+              ))}
+            </div>
+          </div>
+        );
+      }
+      if (id === 'invoice') {
+        return (
+          <div style={sheetStyle}>
+            <div style={{ height: 12, background: '#107c41', display: 'flex', alignItems: 'center', padding: '0 6px', gap: 4 }}>
+              <div style={{ width: 32, height: 3, background: '#fff', borderRadius: 1 }} />
+            </div>
+            <div style={{ flex: 1, padding: 5, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 2 }}>
+              {Array.from({ length: 12 }).map((_, i) => (
+                <div key={i} style={{ background: i < 3 ? '#dcfce7' : i >= 9 ? '#f1f5f9' : '#fff', border: '1px solid #e2e8f0', borderRadius: 1 }} />
+              ))}
+            </div>
+          </div>
+        );
+      }
+      if (id === 'budget') {
+        return (
+          <div style={sheetStyle}>
+            <div style={{ height: 11, background: '#15803d', borderBottom: '1px solid #cbd5e1' }} />
+            <div style={{ flex: 1, padding: 6, display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <div style={{ height: 4, background: '#dcfce7' }} />
+                <div style={{ height: 4, background: '#bbf7d0' }} />
+                <div style={{ height: 4, background: '#86efac' }} />
+                <div style={{ height: 4, background: '#e2e8f0' }} />
+              </div>
+              <div style={{ width: 36, height: 42, display: 'flex', alignItems: 'flex-end', gap: 3 }}>
+                <div style={{ flex: 1, height: '55%', background: '#22c55e' }} />
+                <div style={{ flex: 1, height: '90%', background: '#107c41' }} />
+                <div style={{ flex: 1, height: '70%', background: '#86efac' }} />
+              </div>
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div style={sheetStyle}>
+          <div style={{ height: 11, background: '#107c41' }} />
+          <div style={{ flex: 1, padding: 4, display: 'grid', gridTemplateColumns: '2fr repeat(5, 1fr)', gap: 2 }}>
+            {Array.from({ length: 24 }).map((_, i) => (
+              <div key={i} style={{ background: i % 6 === 0 ? '#f1f5f9' : i % 7 === 0 ? '#bbf7d0' : '#fff', border: '1px solid #e2e8f0' }} />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (app === 'powerpoint') {
+      const slideStyle: React.CSSProperties = {
+        width: 124,
+        height: 74,
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        borderRadius: 4,
+        boxShadow: '0 2px 6px rgba(15,23,42,0.08)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      };
+      if (id === 'blank') return <div style={slideStyle} />;
+      if (id === 'pitch') {
+        return (
+          <div style={slideStyle}>
+            <div style={{ height: 22, background: '#c43e1c', padding: 6, display: 'flex', alignItems: 'center' }}>
+              <div style={{ width: '65%', height: 4, background: '#fff', borderRadius: 2 }} />
+            </div>
+            <div style={{ flex: 1, padding: 6, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 3 }} />
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 3 }} />
+            </div>
+          </div>
+        );
+      }
+      if (id === 'review') {
+        return (
+          <div style={{ ...slideStyle, padding: 7, gap: 5 }}>
+            <div style={{ height: 5, width: '55%', background: '#c43e1c', borderRadius: 2 }} />
+            <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 3 }} />
+              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 3 }} />
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 3 }} />
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div style={{ ...slideStyle, flexDirection: 'row' }}>
+          <div style={{ width: 28, background: '#9a3412' }} />
+          <div style={{ flex: 1, padding: 7, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ height: 5, width: '75%', background: '#1e293b', borderRadius: 2 }} />
+            <div style={{ height: 3, width: '90%', background: '#cbd5e1' }} />
+            <div style={{ height: 3, width: '80%', background: '#cbd5e1' }} />
+            <div style={{ height: 3, width: '65%', background: '#e2e8f0' }} />
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div style={{ width: 66, height: 86, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 3, padding: 7, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ alignSelf: 'flex-end', background: '#d13438', color: '#fff', fontSize: 7, fontWeight: 800, padding: '1px 4px', borderRadius: 2 }}>PDF</div>
+        <div style={{ height: 3, width: '90%', background: '#94a3b8' }} />
+        <div style={{ height: 3, width: '75%', background: '#cbd5e1' }} />
+        <div style={{ height: 3, width: '85%', background: '#e2e8f0' }} />
+      </div>
+    );
+  };
+
   return (
     <div className="cusc-home">
       {/* Left Sidebar: Applications */}
@@ -134,7 +330,203 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
         </div>
         {apps.map((app) => {
           const isActive = selectedApp === app.id;
-          return (
+          const renderTemplateThumb = (app: HomeSection, id: string) => {
+    if (app === 'word') {
+      const pageStyle: React.CSSProperties = {
+        width: 66,
+        height: 86,
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        borderRadius: 3,
+        boxShadow: '0 2px 6px rgba(15,23,42,0.08)',
+        padding: 7,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 4,
+      };
+      if (id === 'blank') return <div style={pageStyle} />;
+      if (id === 'minutes') {
+        return (
+          <div style={pageStyle}>
+            <div style={{ height: 5, width: '70%', margin: '0 auto', background: '#185abd', borderRadius: 2 }} />
+            <div style={{ height: 2.5, width: '85%', background: '#cbd5e1', borderRadius: 1 }} />
+            <div style={{ height: 2.5, width: '60%', background: '#e2e8f0', borderRadius: 1 }} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 2, marginTop: 3 }}>
+              {Array.from({ length: 9 }).map((_, i) => (
+                <div key={i} style={{ height: 5, background: i < 3 ? '#dbeafe' : '#f1f5f9', border: '1px solid #cbd5e1' }} />
+              ))}
+            </div>
+          </div>
+        );
+      }
+      if (id === 'report') {
+        return (
+          <div style={pageStyle}>
+            <div style={{ height: 10, background: '#185abd', borderRadius: 2 }} />
+            <div style={{ height: 3, width: '90%', background: '#94a3b8', borderRadius: 1 }} />
+            <div style={{ height: 3, width: '75%', background: '#cbd5e1', borderRadius: 1 }} />
+            <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', height: 22, marginTop: 'auto', padding: '0 4px', borderBottom: '1px solid #cbd5e1' }}>
+              <div style={{ flex: 1, height: '55%', background: '#60a5fa' }} />
+              <div style={{ flex: 1, height: '85%', background: '#2563eb' }} />
+              <div style={{ flex: 1, height: '65%', background: '#93c5fd' }} />
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div style={{ ...pageStyle, flexDirection: 'row', padding: 0, overflow: 'hidden' }}>
+          <div style={{ width: 20, background: '#185abd', padding: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#ffffff' }} />
+            <div style={{ width: '100%', height: 2, background: 'rgba(255,255,255,0.6)' }} />
+            <div style={{ width: '80%', height: 2, background: 'rgba(255,255,255,0.4)' }} />
+          </div>
+          <div style={{ flex: 1, padding: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ height: 4, width: '75%', background: '#334155', borderRadius: 1 }} />
+            <div style={{ height: 2.5, width: '95%', background: '#cbd5e1' }} />
+            <div style={{ height: 2.5, width: '85%', background: '#cbd5e1' }} />
+            <div style={{ height: 2.5, width: '65%', background: '#e2e8f0' }} />
+          </div>
+        </div>
+      );
+    }
+
+    if (app === 'excel') {
+      const sheetStyle: React.CSSProperties = {
+        width: 112,
+        height: 78,
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        borderRadius: 3,
+        boxShadow: '0 2px 6px rgba(15,23,42,0.07)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      };
+      if (id === 'blank') {
+        return (
+          <div style={sheetStyle}>
+            <div style={{ height: 11, background: '#f1f5f9', borderBottom: '1px solid #cbd5e1', display: 'grid', gridTemplateColumns: '14px repeat(4, 1fr)' }}>
+              <div style={{ borderRight: '1px solid #cbd5e1' }} />
+              {['A', 'B', 'C', 'D'].map((col) => (
+                <div key={col} style={{ fontSize: 6.5, color: '#64748b', textAlign: 'center', lineHeight: '11px', borderRight: '1px solid #e2e8f0' }}>{col}</div>
+              ))}
+            </div>
+            <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '14px repeat(4, 1fr)', gridTemplateRows: 'repeat(4, 1fr)' }}>
+              {Array.from({ length: 20 }).map((_, i) => (
+                <div key={i} style={{ borderRight: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', background: i % 5 === 0 ? '#f8fafc' : '#fff' }} />
+              ))}
+            </div>
+          </div>
+        );
+      }
+      if (id === 'invoice') {
+        return (
+          <div style={sheetStyle}>
+            <div style={{ height: 12, background: '#107c41', display: 'flex', alignItems: 'center', padding: '0 6px', gap: 4 }}>
+              <div style={{ width: 32, height: 3, background: '#fff', borderRadius: 1 }} />
+            </div>
+            <div style={{ flex: 1, padding: 5, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 2 }}>
+              {Array.from({ length: 12 }).map((_, i) => (
+                <div key={i} style={{ background: i < 3 ? '#dcfce7' : i >= 9 ? '#f1f5f9' : '#fff', border: '1px solid #e2e8f0', borderRadius: 1 }} />
+              ))}
+            </div>
+          </div>
+        );
+      }
+      if (id === 'budget') {
+        return (
+          <div style={sheetStyle}>
+            <div style={{ height: 11, background: '#15803d', borderBottom: '1px solid #cbd5e1' }} />
+            <div style={{ flex: 1, padding: 6, display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <div style={{ height: 4, background: '#dcfce7' }} />
+                <div style={{ height: 4, background: '#bbf7d0' }} />
+                <div style={{ height: 4, background: '#86efac' }} />
+                <div style={{ height: 4, background: '#e2e8f0' }} />
+              </div>
+              <div style={{ width: 36, height: 42, display: 'flex', alignItems: 'flex-end', gap: 3 }}>
+                <div style={{ flex: 1, height: '55%', background: '#22c55e' }} />
+                <div style={{ flex: 1, height: '90%', background: '#107c41' }} />
+                <div style={{ flex: 1, height: '70%', background: '#86efac' }} />
+              </div>
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div style={sheetStyle}>
+          <div style={{ height: 11, background: '#107c41' }} />
+          <div style={{ flex: 1, padding: 4, display: 'grid', gridTemplateColumns: '2fr repeat(5, 1fr)', gap: 2 }}>
+            {Array.from({ length: 24 }).map((_, i) => (
+              <div key={i} style={{ background: i % 6 === 0 ? '#f1f5f9' : i % 7 === 0 ? '#bbf7d0' : '#fff', border: '1px solid #e2e8f0' }} />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (app === 'powerpoint') {
+      const slideStyle: React.CSSProperties = {
+        width: 124,
+        height: 74,
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        borderRadius: 4,
+        boxShadow: '0 2px 6px rgba(15,23,42,0.08)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      };
+      if (id === 'blank') return <div style={slideStyle} />;
+      if (id === 'pitch') {
+        return (
+          <div style={slideStyle}>
+            <div style={{ height: 22, background: '#c43e1c', padding: 6, display: 'flex', alignItems: 'center' }}>
+              <div style={{ width: '65%', height: 4, background: '#fff', borderRadius: 2 }} />
+            </div>
+            <div style={{ flex: 1, padding: 6, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 3 }} />
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 3 }} />
+            </div>
+          </div>
+        );
+      }
+      if (id === 'review') {
+        return (
+          <div style={{ ...slideStyle, padding: 7, gap: 5 }}>
+            <div style={{ height: 5, width: '55%', background: '#c43e1c', borderRadius: 2 }} />
+            <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 3 }} />
+              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 3 }} />
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 3 }} />
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div style={{ ...slideStyle, flexDirection: 'row' }}>
+          <div style={{ width: 28, background: '#9a3412' }} />
+          <div style={{ flex: 1, padding: 7, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ height: 5, width: '75%', background: '#1e293b', borderRadius: 2 }} />
+            <div style={{ height: 3, width: '90%', background: '#cbd5e1' }} />
+            <div style={{ height: 3, width: '80%', background: '#cbd5e1' }} />
+            <div style={{ height: 3, width: '65%', background: '#e2e8f0' }} />
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div style={{ width: 66, height: 86, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 3, padding: 7, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ alignSelf: 'flex-end', background: '#d13438', color: '#fff', fontSize: 7, fontWeight: 800, padding: '1px 4px', borderRadius: 2 }}>PDF</div>
+        <div style={{ height: 3, width: '90%', background: '#94a3b8' }} />
+        <div style={{ height: 3, width: '75%', background: '#cbd5e1' }} />
+        <div style={{ height: 3, width: '85%', background: '#e2e8f0' }} />
+      </div>
+    );
+  };
+
+  return (
             <button
               key={app.id}
               type="button"
@@ -212,7 +604,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
               wordTemplates.map((tpl) => (
                 <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(undefined, tpl.html)}>
                   <div className="cusc-home-tpl-thumb">
-                    <WordBadgeIcon size={32} />
+                    {renderTemplateThumb('word', tpl.id)}
                   </div>
                   <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{tpl.title}</div>
                   <div style={{ fontSize: 11.5, color: '#64748b' }}>{tpl.desc}</div>
@@ -222,7 +614,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
               excelTemplates.map((tpl) => (
                 <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(tpl.id === 'blank' ? undefined : `${tpl.title}.xlsx`)}>
                   <div className="cusc-home-tpl-thumb">
-                    <ExcelBadgeIcon size={32} />
+                    {renderTemplateThumb('excel', tpl.id)}
                   </div>
                   <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{tpl.title}</div>
                   <div style={{ fontSize: 11.5, color: '#64748b' }}>{tpl.desc}</div>
@@ -232,7 +624,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
               pptTemplates.map((tpl) => (
                 <button key={tpl.id} type="button" className="cusc-home-tpl-card" onClick={() => handleLaunchNew(tpl.id === 'blank' ? undefined : `${tpl.title}.pptx`)}>
                   <div className="cusc-home-tpl-thumb">
-                    <PowerPointBadgeIcon size={32} />
+                    {renderTemplateThumb('powerpoint', tpl.id)}
                   </div>
                   <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{tpl.title}</div>
                   <div style={{ fontSize: 11.5, color: '#64748b' }}>{tpl.desc}</div>
@@ -241,7 +633,7 @@ export const BackstageHome: React.FC<BackstageHomeProps> = ({
             {selectedApp === 'pdf' && (
               <button type="button" className="cusc-home-tpl-card" onClick={onPrintPdf}>
                 <div className="cusc-home-tpl-thumb">
-                  <PdfBadgeIcon size={32} />
+                  {renderTemplateThumb('pdf', 'pdf')}
                 </div>
                 <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>{lang === 'vi' ? 'Xuất & In PDF' : 'Export & Print PDF'}</div>
                 <div style={{ fontSize: 11.5, color: '#64748b' }}>{t('home.pdfDesc')}</div>
