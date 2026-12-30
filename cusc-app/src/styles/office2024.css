@@ -1239,8 +1239,7 @@ html, body, #root {
 .cusc-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.38);
-  backdrop-filter: blur(2px);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1265,6 +1264,10 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   font-size: 13px;
+  width: 540px;
+  height: 440px;
+  max-width: 94vw;
+  max-height: 86vh;
 }
 
 .cusc-dialog-hdr {
@@ -1299,7 +1302,7 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 75vh;
+  flex: 1;
   overflow-y: auto;
 }
 

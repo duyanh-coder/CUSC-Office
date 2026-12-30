@@ -2711,7 +2711,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
         {showSortModal && (
           <div className="cusc-modal-backdrop" onClick={() => setShowSortModal(false)}>
-            <div className="cusc-dialog" style={{ width: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="cusc-dialog" onClick={(e) => e.stopPropagation()}>
               <div className="cusc-dialog-hdr excel">
                 <span>{lang === 'vi' ? 'Sắp xếp nâng cao (Custom Sort)' : 'Custom Sort'}</span>
                 <button className="cusc-dialog-close" onClick={() => setShowSortModal(false)}>✕</button>
@@ -3031,7 +3031,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
         {showFxModal && (
           <div className="cusc-modal-backdrop" onClick={() => setShowFxModal(false)}>
-            <div className="cusc-dialog" style={{ width: 540 }} onClick={(e) => e.stopPropagation()}>
+            <div className="cusc-dialog" onClick={(e) => e.stopPropagation()}>
               <div className="cusc-dialog-hdr excel">
                 <span>{lang === 'vi' ? 'Chèn hàm Excel (Insert Function - fx)' : 'Insert Function (fx)'}</span>
                 <button className="cusc-dialog-close" onClick={() => setShowFxModal(false)}>✕</button>
@@ -3067,7 +3067,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
         {showFormatCellsModal && (
           <div className="cusc-modal-backdrop" onClick={() => setShowFormatCellsModal(false)}>
-            <div className="cusc-dialog" style={{ width: 510 }} onClick={(e) => e.stopPropagation()}>
+            <div className="cusc-dialog" onClick={(e) => e.stopPropagation()}>
               <div className="cusc-dialog-hdr excel">
                 <span>{lang === 'vi' ? 'Định dạng ô chi tiết (Format Cells)' : 'Format Cells'}</span>
                 <button className="cusc-dialog-close" onClick={() => setShowFormatCellsModal(false)}>✕</button>
@@ -3242,7 +3242,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
         {showFindReplaceModal && (
           <div className="cusc-modal-backdrop" onClick={() => setShowFindReplaceModal(false)}>
-            <div className="cusc-dialog" style={{ width: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="cusc-dialog" onClick={(e) => e.stopPropagation()}>
               <div className="cusc-dialog-hdr excel">
                 <span>{lang === 'vi' ? 'Tìm kiếm & Thay thế (Find & Replace)' : 'Find and Replace'}</span>
                 <button className="cusc-dialog-close" onClick={() => setShowFindReplaceModal(false)}>✕</button>

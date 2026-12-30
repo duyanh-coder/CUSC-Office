@@ -554,10 +554,9 @@ export const Ribbon: React.FC<RibbonProps> = ({
       title={title}
       onClick={() => onCommand(cmd)}
     >
-      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3">
-        <path d="M10 6V10H2V2H6" />
-        <path d="M5 5L10 10" />
-        <path d="M7 10H10V7" />
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 10L10 2" />
+        <path d="M4.5 2H10V7.5" />
       </svg>
     </button>
   );

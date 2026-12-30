@@ -1848,7 +1848,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
       {showDetailDialog && (
         <div className="cusc-modal-backdrop" onClick={() => setShowDetailDialog(null)}>
-          <div className="cusc-dialog" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
+          <div className="cusc-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="cusc-dialog-hdr word">
               <span>
                 {showDetailDialog === 'font'
