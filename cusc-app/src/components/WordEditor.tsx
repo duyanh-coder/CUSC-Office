@@ -1848,18 +1848,27 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
       {showDetailDialog && (
         <div className="cusc-modal-backdrop" onClick={() => setShowDetailDialog(null)}>
-          <div className="cusc-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className="cusc-dialog" style={{ width: 580, height: 450 }} onClick={(e) => e.stopPropagation()}>
             <div className="cusc-dialog-hdr word">
-              <span>
-                {showDetailDialog === 'font'
-                  ? (lang === 'vi' ? 'Cài đặt Phông chữ (Font)' : 'Font Settings')
-                  : showDetailDialog === 'paragraph'
-                    ? (lang === 'vi' ? 'Cài đặt Đoạn văn (Paragraph)' : 'Paragraph Settings')
-                    : (lang === 'vi' ? 'Thiết lập Trang (Page Setup)' : 'Page Setup')}
-              </span>
+              <span>{lang === 'vi' ? 'Bảng điều khiển & Định dạng Word (Format & Page Setup)' : 'Word Format & Page Setup'}</span>
               <button className="cusc-dialog-close" onClick={() => setShowDetailDialog(null)}>✕</button>
             </div>
             <div className="cusc-dialog-body">
+              <div className="cusc-dialog-tabs">
+                {([
+                  { id: 'font', label: lang === 'vi' ? 'Phông chữ (Font)' : 'Font' },
+                  { id: 'paragraph', label: lang === 'vi' ? 'Đoạn văn (Paragraph)' : 'Paragraph' },
+                  { id: 'pageSetup', label: lang === 'vi' ? 'Thiết lập trang (Page Setup)' : 'Page Setup' },
+                ] as const).map((tb) => (
+                  <button
+                    key={tb.id}
+                    className={`cusc-dialog-tab ${showDetailDialog === tb.id ? 'active' : ''}`}
+                    onClick={() => setShowDetailDialog(tb.id)}
+                  >
+                    {tb.label}
+                  </button>
+                ))}
+              </div>
               {showDetailDialog === 'font' && (
                 <>
                   <div className="cusc-dialog-section">
@@ -1867,7 +1876,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Font</div>
-                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="Calibri" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontName', false, e.target.value); }}>
+                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="Calibri" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontName', false, e.target.value); detectSelectionFormat(); }}>
                           <option value="Calibri">Calibri</option>
                           <option value="Segoe UI">Segoe UI</option>
                           <option value="Times New Roman">Times New Roman</option>
@@ -1878,7 +1887,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       </label>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Size</div>
-                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="3" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontSize', false, e.target.value); }}>
+                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="3" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontSize', false, e.target.value); detectSelectionFormat(); }}>
                           <option value="1">8 pt</option>
                           <option value="2">10 pt</option>
                           <option value="3">12 pt</option>
@@ -1893,10 +1902,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   <div className="cusc-dialog-section">
                     <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Kiểu chữ & Hiệu ứng' : 'Style & Effects'}</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('bold'); }}><strong>Bold</strong></button>
-                      <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('italic'); }}><em>Italic</em></button>
-                      <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('underline'); }}><u>Underline</u></button>
-                      <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('strikeThrough'); }}><s>Strike</s></button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('bold') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('bold'); detectSelectionFormat(); }}><strong>Bold</strong></button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('italic') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('italic'); detectSelectionFormat(); }}><em>Italic</em></button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('underline') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('underline'); detectSelectionFormat(); }}><u>Underline</u></button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('strikeThrough') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('strikeThrough'); detectSelectionFormat(); }}><s>Strike</s></button>
                       <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('superscript'); }}>X²</button>
                       <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('subscript'); }}>X₂</button>
                     </div>
@@ -1912,10 +1921,10 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   <div className="cusc-dialog-section">
                     <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Căn lề & Giãn dòng' : 'Alignment & Spacing'}</div>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button className="cusc-btn compact" style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyLeft'); }}>Left</button>
-                      <button className="cusc-btn compact" style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyCenter'); }}>Center</button>
-                      <button className="cusc-btn compact" style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyRight'); }}>Right</button>
-                      <button className="cusc-btn compact" style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyFull'); }}>Justify</button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('justifyLeft') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyLeft'); detectSelectionFormat(); }}>Left</button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('justifyCenter') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyCenter'); detectSelectionFormat(); }}>Center</button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('justifyRight') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyRight'); detectSelectionFormat(); }}>Right</button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('justifyFull') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyFull'); detectSelectionFormat(); }}>Justify</button>
                     </div>
                     <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                       {[1.0, 1.15, 1.5, 2.0].map((sp) => (

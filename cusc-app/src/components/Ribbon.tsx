@@ -380,8 +380,8 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       groups: [
         {
           title: t('grp.pageSetup'),
-          dialogCommand: 'openPrintPreview',
-          dialogTitle: lang === 'vi' ? 'Thiết lập trang & Xem in (Page Setup)' : 'Page Setup & Print Preview',
+          dialogCommand: 'openExcelPageSetupDialog',
+          dialogTitle: lang === 'vi' ? 'Thiết lập trang (Page Setup)' : 'Page Setup',
           items: [
             { id: 'ex-port', label: lang === 'vi' ? 'Khổ Dọc' : 'Portrait', icon: 'page-break', command: 'setOrientation', value: 'portrait', large: true },
             { id: 'ex-land', label: lang === 'vi' ? 'Khổ Ngang' : 'Landscape', icon: 'columns', command: 'setOrientation', value: 'landscape', large: true },
@@ -401,7 +401,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       groups: [
         {
           title: 'Function Library',
-          dialogCommand: 'openFxModal',
+          dialogCommand: 'openFxDialog',
           dialogTitle: lang === 'vi' ? 'Danh sách hàm Excel (Insert Function)' : 'Insert Function (fx)',
           items: [
             { id: 'fx-dlg', label: 'Insert fx', icon: 'fx', command: 'openFxModal', large: true, primary: true },
@@ -431,7 +431,7 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       groups: [
         {
           title: lang === 'vi' ? 'Sắp xếp & Lọc (Sort & Filter)' : 'Sort & Filter',
-          dialogCommand: 'openSortModal',
+          dialogCommand: 'openSortDialog',
           dialogTitle: lang === 'vi' ? 'Sắp xếp nâng cao (Custom Sort)' : 'Custom Sort',
           items: [
             { id: 'sort-a', label: 'Sort A→Z', icon: 'sort-asc', command: 'sortAsc', large: true },
