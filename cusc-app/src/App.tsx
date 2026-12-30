@@ -463,25 +463,10 @@ export const App: React.FC = () => {
           <button
             className="cusc-doctab-add"
             style={{ flexShrink: 0 }}
-            title={
-              currentModule === 'excel'
-                ? lang === 'vi' ? 'Bảng tính mới (.xlsx)' : 'New Spreadsheet (.xlsx)'
-                : currentModule === 'powerpoint'
-                  ? lang === 'vi' ? 'Trình chiếu mới (.pptx)' : 'New Presentation (.pptx)'
-                  : t('app.newDoc')
-            }
-            onClick={() => {
-              if (currentModule === 'excel') createDocTab('excel');
-              else if (currentModule === 'powerpoint') createDocTab('powerpoint');
-              else setShowNewTemplateModal(true);
-            }}
+            title={lang === 'vi' ? 'Tạo mới tài liệu (Word / Excel / PowerPoint)' : 'New Blank Document (Word / Excel / PowerPoint)'}
+            onClick={() => setShowNewTemplateModal(true)}
           >
-            <FluentIcon name="plus" size={13} />{' '}
-            {currentModule === 'excel'
-              ? lang === 'vi' ? 'Bảng tính mới' : 'New XLS'
-              : currentModule === 'powerpoint'
-                ? lang === 'vi' ? 'Slide mới' : 'New PPT'
-                : t('app.newDoc')}
+            <FluentIcon name="plus" size={13} /> {lang === 'vi' ? 'Tạo mới' : 'New'}
           </button>
         </div>
         {tabs.length > 0 && (
@@ -635,32 +620,62 @@ export const App: React.FC = () => {
         </span>
       </footer>
 
-      {/* New Document Template Picker Modal */}
+      {/* Universal New Blank App Picker Modal */}
       {showNewTemplateModal && (
         <div className="cusc-modal-backdrop" onClick={() => setShowNewTemplateModal(false)}>
-          <div className="cusc-modal" style={{ width: 540 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 12px' }}>{lang === 'vi' ? 'Tạo tài liệu mới (Chọn mẫu)' : 'New Document (Choose Template)'}</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              {WORD_TEMPLATES.map((tpl) => (
+          <div className="cusc-dialog" style={{ width: 520, height: 'auto' }} onClick={(e) => e.stopPropagation()}>
+            <div className="cusc-dialog-hdr word">
+              <span>{lang === 'vi' ? 'Tạo mới (New Blank)' : 'Create New Blank'}</span>
+              <button className="cusc-dialog-close" onClick={() => setShowNewTemplateModal(false)}>✕</button>
+            </div>
+            <div className="cusc-dialog-body">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
                 <button
-                  key={tpl.id}
-                  className="cusc-home-card"
-                  style={{ padding: 12, textAlign: 'left' }}
+                  type="button"
+                  className="cusc-home-tpl-card"
+                  style={{ alignItems: 'center', textAlign: 'center', padding: 16 }}
                   onClick={() => {
-                    createDocTab('word', undefined, tpl.html);
+                    createDocTab('word', undefined, { html: '<p><br></p>' });
                     setShowNewTemplateModal(false);
                   }}
                 >
-                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#185abd' }}>
-                    {lang === 'vi' ? tpl.titleVi : tpl.titleEn}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#666' }}>{lang === 'vi' ? tpl.descVi : tpl.descEn}</div>
+                  <WordBadgeIcon size={36} />
+                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#185abd' }}>CUSC-Word</div>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Blank .docx</div>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className="cusc-home-tpl-card"
+                  style={{ alignItems: 'center', textAlign: 'center', padding: 16 }}
+                  onClick={() => {
+                    createDocTab('excel', undefined, { cells: {} });
+                    setShowNewTemplateModal(false);
+                  }}
+                >
+                  <ExcelBadgeIcon size={36} />
+                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#107c41' }}>CUSC-Excel</div>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Blank .xlsx</div>
+                </button>
+                <button
+                  type="button"
+                  className="cusc-home-tpl-card"
+                  style={{ alignItems: 'center', textAlign: 'center', padding: 16 }}
+                  onClick={() => {
+                    createDocTab('powerpoint', undefined, {
+                      slides: [{ id: '1', title: 'Tiêu đề bài trình chiếu', subtitle: 'Nhấp để nhập tiêu đề phụ', body: '', notes: '', theme: 'light', layout: 'title' }],
+                    });
+                    setShowNewTemplateModal(false);
+                  }}
+                >
+                  <PowerPointBadgeIcon size={36} />
+                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#c43e1c' }}>CUSC-PPT</div>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>Blank .pptx</div>
+                </button>
+              </div>
             </div>
-            <div style={{ marginTop: 14, textAlign: 'right' }}>
+            <div className="cusc-dialog-ftr">
               <button className="cusc-btn" onClick={() => setShowNewTemplateModal(false)}>
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {lang === 'vi' ? 'Hủy (Cancel)' : 'Cancel'}
               </button>
             </div>
           </div>
