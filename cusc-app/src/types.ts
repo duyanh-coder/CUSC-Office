@@ -72,6 +72,8 @@ export interface RibbonGroupItem {
 export interface RibbonGroup {
   title: string;
   items: RibbonGroupItem[];
+  dialogCommand?: string;
+  dialogTitle?: string;
 }
 
 export interface RibbonTab {

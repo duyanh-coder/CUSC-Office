@@ -336,9 +336,15 @@ html, body, #root {
   gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   height: 76px;
   min-height: 76px;
   max-height: 76px;
+}
+
+.cusc-ribbon-body::-webkit-scrollbar {
+  display: none;
 }
 
 .cusc-ribbon-group {
@@ -379,11 +385,35 @@ html, body, #root {
 }
 
 .cusc-ribbon-group-title {
+  position: relative;
   font-size: 10px;
   color: var(--office-text-muted);
   text-align: center;
   margin-top: 2px;
   line-height: 1.1;
+  padding: 0 14px;
+}
+
+.cusc-ribbon-launcher {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cusc-ribbon-launcher:hover {
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 .cusc-ribbon-collapse-br {

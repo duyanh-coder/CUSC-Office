@@ -375,6 +375,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showSymbolBar, setShowSymbolBar] = useState(false);
   const [showWordCountModal, setShowWordCountModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showDetailDialog, setShowDetailDialog] = useState<'font' | 'paragraph' | 'pageSetup' | null>(null);
   const [printers, setPrinters] = useState<string[]>([]);
   const [selectedPrinter, setSelectedPrinter] = useState<string>('');
   const [printRangeMode, setPrintRangeMode] = useState<'all' | 'current' | 'custom'>('all');
@@ -628,6 +629,15 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         }
         case 'saveDocx':
           void exportDocx();
+          return;
+        case 'openFontDialog':
+          setShowDetailDialog('font');
+          return;
+        case 'openParagraphDialog':
+          setShowDetailDialog('paragraph');
+          return;
+        case 'openPageSetupDialog':
+          setShowDetailDialog('pageSetup');
           return;
         case 'openPrintDialog':
           refreshHeadingsAndStats();
@@ -1831,6 +1841,144 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               <button className="cusc-btn primary" onClick={() => setShowWordCountModal(false)}>
                 {t('word.close')}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDetailDialog && (
+        <div className="cusc-modal-backdrop" onClick={() => setShowDetailDialog(null)}>
+          <div className="cusc-modal" style={{ width: 460, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0 }}>
+                {showDetailDialog === 'font'
+                  ? (lang === 'vi' ? 'Cài đặt Phông chữ (Font)' : 'Font Settings')
+                  : showDetailDialog === 'paragraph'
+                    ? (lang === 'vi' ? 'Cài đặt Đoạn văn (Paragraph)' : 'Paragraph Settings')
+                    : (lang === 'vi' ? 'Thiết lập Trang (Page Setup)' : 'Page Setup')}
+              </h3>
+              <button className="cusc-btn compact" onClick={() => setShowDetailDialog(null)}>✕</button>
+            </div>
+            {showDetailDialog === 'font' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <label>
+                    <div style={{ fontWeight: 600, marginBottom: 3 }}>Font</div>
+                    <select className="cusc-select" style={{ width: '100%' }} defaultValue="Calibri" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontName', false, e.target.value); }}>
+                      <option value="Calibri">Calibri</option>
+                      <option value="Segoe UI">Segoe UI</option>
+                      <option value="Times New Roman">Times New Roman</option>
+                      <option value="Arial">Arial</option>
+                      <option value="Georgia">Georgia</option>
+                      <option value="Consolas">Consolas</option>
+                    </select>
+                  </label>
+                  <label>
+                    <div style={{ fontWeight: 600, marginBottom: 3 }}>Size</div>
+                    <select className="cusc-select" style={{ width: '100%' }} defaultValue="3" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontSize', false, e.target.value); }}>
+                      <option value="1">8 pt</option>
+                      <option value="2">10 pt</option>
+                      <option value="3">12 pt</option>
+                      <option value="4">14 pt</option>
+                      <option value="5">18 pt</option>
+                      <option value="6">24 pt</option>
+                      <option value="7">36 pt</option>
+                    </select>
+                  </label>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('bold'); }}><strong>Bold</strong></button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('italic'); }}><em>Italic</em></button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('underline'); }}><u>Underline</u></button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('strikeThrough'); }}><s>Strike</s></button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('superscript'); }}>X²</button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('subscript'); }}>X₂</button>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>{lang === 'vi' ? 'Màu chữ (Font Color):' : 'Font Color:'}</span>
+                  <input type="color" defaultValue="#1f1f1f" onChange={(e) => { editorRef.current?.focus(); document.execCommand('foreColor', false, e.target.value); }} />
+                </label>
+              </div>
+            )}
+            {showDetailDialog === 'paragraph' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{lang === 'vi' ? 'Căn lề (Alignment):' : 'Alignment:'}</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('justifyLeft'); }}>Left</button>
+                    <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('justifyCenter'); }}>Center</button>
+                    <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('justifyRight'); }}>Right</button>
+                    <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('justifyFull'); }}>Justify</button>
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{lang === 'vi' ? 'Giãn dòng (Line Spacing):' : 'Line Spacing:'}</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {[1.0, 1.15, 1.5, 2.0].map((sp) => (
+                      <button key={sp} className={`cusc-btn compact ${lineSpacing === sp ? 'active-fmt' : ''}`} onClick={() => setLineSpacing(sp)}>
+                        {sp}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('indent'); }}>Increase Indent</button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('outdent'); }}>Decrease Indent</button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('insertUnorderedList'); }}>Bullets</button>
+                  <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('insertOrderedList'); }}>Numbering</button>
+                </div>
+              </div>
+            )}
+            {showDetailDialog === 'pageSetup' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <label>
+                    <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Khổ giấy (Paper Size):' : 'Paper Size:'}</div>
+                    <select className="cusc-select" style={{ width: '100%' }} value={settings.pageSize} onChange={(e) => setSettings((s) => ({ ...s, pageSize: e.target.value as PaperSizeKey }))}>
+                      <option value="A4">A4</option>
+                      <option value="A3">A3</option>
+                      <option value="A5">A5</option>
+                      <option value="B4">B4</option>
+                      <option value="B5">B5</option>
+                      <option value="Letter">Letter</option>
+                      <option value="Legal">Legal</option>
+                    </select>
+                  </label>
+                  <label>
+                    <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Hướng giấy (Orientation):' : 'Orientation:'}</div>
+                    <select className="cusc-select" style={{ width: '100%' }} value={settings.orientation} onChange={(e) => setSettings((s) => ({ ...s, orientation: e.target.value as 'portrait' | 'landscape' }))}>
+                      <option value="portrait">{lang === 'vi' ? 'Dọc (Portrait)' : 'Portrait'}</option>
+                      <option value="landscape">{lang === 'vi' ? 'Ngang (Landscape)' : 'Landscape'}</option>
+                    </select>
+                  </label>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <label>
+                    <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Lề trang (Margins):' : 'Margins:'}</div>
+                    <select className="cusc-select" style={{ width: '100%' }} value={settings.margins} onChange={(e) => setSettings((s) => ({ ...s, margins: e.target.value as 'normal' | 'narrow' | 'wide' | 'moderate' }))}>
+                      <option value="normal">Normal</option>
+                      <option value="narrow">Narrow</option>
+                      <option value="moderate">Moderate</option>
+                      <option value="wide">Wide</option>
+                    </select>
+                  </label>
+                  <label>
+                    <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Số cột (Columns):' : 'Columns:'}</div>
+                    <select className="cusc-select" style={{ width: '100%' }} value={settings.columns} onChange={(e) => setSettings((s) => ({ ...s, columns: Number(e.target.value) as 1 | 2 | 3 }))}>
+                      <option value={1}>1 Column</option>
+                      <option value={2}>2 Columns</option>
+                      <option value={3}>3 Columns</option>
+                    </select>
+                  </label>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input type="checkbox" checked={showPageBorder} onChange={(e) => setShowPageBorder(e.target.checked)} />
+                  {lang === 'vi' ? 'Hiển thị viền trang (Page Border)' : 'Show Page Border'}
+                </label>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+              <button className="cusc-btn primary" onClick={() => setShowDetailDialog(null)}>OK</button>
             </div>
           </div>
         </div>

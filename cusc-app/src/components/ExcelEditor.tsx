@@ -457,6 +457,13 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
     const [sortCondVal, setSortCondVal] = useState('');
     const [sortHasHeader, setSortHasHeader] = useState(true);
 
+    const [showFormatCellsModal, setShowFormatCellsModal] = useState(false);
+    const [formatCellsTab, setFormatCellsTab] = useState<'font' | 'alignment' | 'border' | 'number'>('font');
+    const [showFindReplaceModal, setShowFindReplaceModal] = useState(false);
+    const [findText, setFindText] = useState('');
+    const [replaceText, setReplaceText] = useState('');
+    const [findMatchCase, setFindMatchCase] = useState(false);
+
     // Print & Page Setup state
     const [showPrintPreview, setShowPrintPreview] = useState(false);
     const [printers, setPrinters] = useState<string[]>([]);
@@ -1596,6 +1603,20 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         if (cmd === 'toggleHeadings') return setShowHeadings((v) => !v);
         if (cmd === 'toggleShowFormulas') return setShowFormulasMode((v) => !v);
         if (cmd === 'openFxModal') return setShowFxModal(true);
+        if (cmd === 'openFormatCellsDialog') {
+          setFormatCellsTab('font');
+          setShowFormatCellsModal(true);
+          return;
+        }
+        if (cmd === 'openNumberDialog') {
+          setFormatCellsTab('number');
+          setShowFormatCellsModal(true);
+          return;
+        }
+        if (cmd === 'openFindReplaceDialog') {
+          setShowFindReplaceModal(true);
+          return;
+        }
         if (cmd === 'setOrientation' && (value === 'portrait' || value === 'landscape')) return setExcelOrientation(value);
         if (cmd === 'clearFormats') return updateSelectionCells({ bold: false, italic: false, underline: false, bg: undefined, color: undefined, numberFormat: 'general' });
         if (cmd === 'trimWhitespace') {
@@ -1765,6 +1786,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             if (k === 'u') { e.preventDefault(); updateSelectionCells({ underline: !currentCell.underline }); return; }
             if (k === 's') { e.preventDefault(); void exportXlsx(); return; }
             if (k === 'p') { e.preventDefault(); void handlePrintPreviewOpen(); return; }
+            if (k === 'f' || k === 'h') { e.preventDefault(); setShowFindReplaceModal(true); return; }
             if (k === 'a') {
               e.preventDefault();
               setSelectedCell('A1');
@@ -3016,6 +3038,223 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
               </div>
               <div style={{ marginTop: 12, textAlign: 'right' }}>
                 <button className="cusc-btn" onClick={() => setShowFxModal(false)}>Close</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showFormatCellsModal && (
+          <div className="cusc-modal-backdrop" onClick={() => setShowFormatCellsModal(false)}>
+            <div className="cusc-modal" style={{ width: 480, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0 }}>{lang === 'vi' ? 'Định dạng ô chi tiết (Format Cells)' : 'Format Cells'}</h3>
+                <button className="cusc-btn compact" onClick={() => setShowFormatCellsModal(false)}>✕</button>
+              </div>
+              <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid #e5e7eb', paddingBottom: 6 }}>
+                {(['font', 'alignment', 'border', 'number'] as const).map((tb) => (
+                  <button
+                    key={tb}
+                    className={`cusc-btn compact ${formatCellsTab === tb ? 'active-fmt' : ''}`}
+                    onClick={() => setFormatCellsTab(tb)}
+                    style={{ textTransform: 'capitalize' }}
+                  >
+                    {tb === 'font' ? (lang === 'vi' ? 'Phông chữ' : 'Font') : tb === 'alignment' ? (lang === 'vi' ? 'Căn lề' : 'Alignment') : tb === 'border' ? (lang === 'vi' ? 'Đường viền' : 'Border') : (lang === 'vi' ? 'Định dạng số' : 'Number')}
+                  </button>
+                ))}
+              </div>
+              {formatCellsTab === 'font' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <label>
+                      <div style={{ fontWeight: 600, marginBottom: 3 }}>Font Family</div>
+                      <select className="cusc-select" style={{ width: '100%' }} value={currentCell.fontFamily || 'Calibri'} onChange={(e) => updateSelectionCells({ fontFamily: e.target.value })}>
+                        <option value="Calibri">Calibri</option>
+                        <option value="Segoe UI">Segoe UI</option>
+                        <option value="Arial">Arial</option>
+                        <option value="Times New Roman">Times New Roman</option>
+                        <option value="Tahoma">Tahoma</option>
+                        <option value="Consolas">Consolas</option>
+                      </select>
+                    </label>
+                    <label>
+                      <div style={{ fontWeight: 600, marginBottom: 3 }}>Font Size</div>
+                      <select className="cusc-select" style={{ width: '100%' }} value={currentCell.fontSize || 12} onChange={(e) => updateSelectionCells({ fontSize: Number(e.target.value) })}>
+                        {[9, 10, 11, 12, 14, 16, 18, 20, 24, 28].map((sz) => <option key={sz} value={sz}>{sz} pt</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button className={`cusc-btn compact ${currentCell.bold ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ bold: !currentCell.bold })}><strong>B</strong> Bold</button>
+                    <button className={`cusc-btn compact ${currentCell.italic ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ italic: !currentCell.italic })}><em>I</em> Italic</button>
+                    <button className={`cusc-btn compact ${currentCell.underline ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ underline: !currentCell.underline })}><u>U</u> Underline</button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span>{lang === 'vi' ? 'Màu chữ:' : 'Font Color:'}</span>
+                      <input type="color" value={currentCell.color || '#1f1f1f'} onChange={(e) => updateSelectionCells({ color: e.target.value })} />
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span>{lang === 'vi' ? 'Màu nền ô:' : 'Fill Color:'}</span>
+                      <input type="color" value={currentCell.bg || '#ffffff'} onChange={(e) => updateSelectionCells({ bg: e.target.value })} />
+                    </label>
+                  </div>
+                </div>
+              )}
+              {formatCellsTab === 'alignment' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>{lang === 'vi' ? 'Căn lề ngang (Horizontal):' : 'Horizontal Alignment:'}</div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {(['left', 'center', 'right'] as const).map((al) => (
+                        <button key={al} className={`cusc-btn compact ${currentCell.align === al ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ align: al })} style={{ textTransform: 'capitalize' }}>
+                          {al}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input type="checkbox" checked={Boolean(currentCell.wrap)} onChange={(e) => updateSelectionCells({ wrap: e.target.checked })} />
+                    {lang === 'vi' ? 'Tự động xuống dòng (Wrap Text)' : 'Wrap Text'}
+                  </label>
+                </div>
+              )}
+              {formatCellsTab === 'border' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                  {(['top', 'bottom', 'left', 'right', 'all', 'outside', 'inside', 'none'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      className="cusc-btn compact"
+                      style={{ justifyContent: 'center', textTransform: 'capitalize' }}
+                      onClick={() => {
+                        const evt = mode;
+                        const { minC, maxC, minR, maxR } = selectionBounds;
+                        commitSheets((prev) =>
+                          prev.map((s, idx) => {
+                            if (idx !== activeSheetIdx) return s;
+                            const nextCells = { ...s.cells };
+                            for (let r = minR; r <= maxR; r++) {
+                              for (let c = minC; c <= maxC; c++) {
+                                const k = cellKey(COLS[c], r);
+                                const cur = nextCells[k] || { raw: '' };
+                                const b = { ...(cur.borders || (cur.border ? { top: true, right: true, bottom: true, left: true } : {})) };
+                                if (evt === 'none') nextCells[k] = { ...cur, border: false, borders: {} };
+                                else if (evt === 'all') nextCells[k] = { ...cur, border: false, borders: { top: true, right: true, bottom: true, left: true } };
+                                else if (evt === 'top') nextCells[k] = { ...cur, border: false, borders: { ...b, top: !b.top } };
+                                else if (evt === 'bottom') nextCells[k] = { ...cur, border: false, borders: { ...b, bottom: !b.bottom } };
+                                else if (evt === 'left') nextCells[k] = { ...cur, border: false, borders: { ...b, left: !b.left } };
+                                else if (evt === 'right') nextCells[k] = { ...cur, border: false, borders: { ...b, right: !b.right } };
+                                else if (evt === 'outside') {
+                                  if (r === minR) b.top = true;
+                                  if (r === maxR) b.bottom = true;
+                                  if (c === minC) b.left = true;
+                                  if (c === maxC) b.right = true;
+                                  nextCells[k] = { ...cur, border: false, borders: b };
+                                } else if (evt === 'inside') {
+                                  if (r > minR) b.top = true;
+                                  if (r < maxR) b.bottom = true;
+                                  if (c > minC) b.left = true;
+                                  if (c < maxC) b.right = true;
+                                  nextCells[k] = { ...cur, border: false, borders: b };
+                                }
+                              }
+                            }
+                            return { ...s, cells: nextCells };
+                          })
+                        );
+                      }}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {formatCellsTab === 'number' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {[
+                    { id: 'general', label: 'General', sample: '1234.5' },
+                    { id: 'number', label: 'Number (1,234.00)', sample: '1,234.50' },
+                    { id: 'currency', label: 'Currency (₫)', sample: '1,234 ₫' },
+                    { id: 'percent', label: 'Percent (%)', sample: '125.0%' },
+                  ].map((nf) => (
+                    <button
+                      key={nf.id}
+                      className={`cusc-btn compact ${ (currentCell.numberFormat || 'general') === nf.id ? 'active-fmt' : '' }`}
+                      style={{ justifyContent: 'space-between', padding: '6px 10px' }}
+                      onClick={() => updateSelectionCells({ numberFormat: nf.id as SheetCell['numberFormat'] })}
+                    >
+                      <span>{nf.label}</span>
+                      <span style={{ color: '#64748b' }}>{nf.sample}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                <button className="cusc-btn primary" onClick={() => setShowFormatCellsModal(false)}>OK</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showFindReplaceModal && (
+          <div className="cusc-modal-backdrop" onClick={() => setShowFindReplaceModal(false)}>
+            <div className="cusc-modal" style={{ width: 420, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0 }}>{lang === 'vi' ? 'Tìm kiếm & Thay thế (Find & Replace)' : 'Find and Replace'}</h3>
+                <button className="cusc-btn compact" onClick={() => setShowFindReplaceModal(false)}>✕</button>
+              </div>
+              <label>
+                <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Tìm nội dung (Find what):' : 'Find what:'}</div>
+                <input className="cusc-formula-input" style={{ width: '100%' }} value={findText} onChange={(e) => setFindText(e.target.value)} autoFocus />
+              </label>
+              <label>
+                <div style={{ fontWeight: 600, marginBottom: 3 }}>{lang === 'vi' ? 'Thay thế bằng (Replace with):' : 'Replace with:'}</div>
+                <input className="cusc-formula-input" style={{ width: '100%' }} value={replaceText} onChange={(e) => setReplaceText(e.target.value)} />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input type="checkbox" checked={findMatchCase} onChange={(e) => setFindMatchCase(e.target.checked)} />
+                {lang === 'vi' ? 'Phân biệt chữ HOA / thường (Match case)' : 'Match case'}
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
+                <button
+                  className="cusc-btn"
+                  onClick={() => {
+                    if (!findText) return;
+                    const keys = Object.keys(activeSheet.cells);
+                    const curIdx = keys.indexOf(selectedCell);
+                    const ordered = curIdx >= 0 ? [...keys.slice(curIdx + 1), ...keys.slice(0, curIdx + 1)] : keys;
+                    const found = ordered.find((k) => {
+                      const raw = activeSheet.cells[k]?.raw || '';
+                      return findMatchCase ? raw.includes(findText) : raw.toLowerCase().includes(findText.toLowerCase());
+                    });
+                    if (found) {
+                      setSelectedCell(found);
+                      setRangeEnd(found);
+                      scrollCellIntoView(found);
+                    }
+                  }}
+                >
+                  {lang === 'vi' ? 'Tìm tiếp (Find Next)' : 'Find Next'}
+                </button>
+                <button
+                  className="cusc-btn primary"
+                  onClick={() => {
+                    if (!findText) return;
+                    commitSheets((prev) =>
+                      prev.map((s, idx) => {
+                        if (idx !== activeSheetIdx) return s;
+                        const nextCells = { ...s.cells };
+                        Object.entries(nextCells).forEach(([k, v]) => {
+                          if (!v.raw) return;
+                          const rx = new RegExp(findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), findMatchCase ? 'g' : 'gi');
+                          if (rx.test(v.raw)) nextCells[k] = { ...v, raw: v.raw.replace(rx, replaceText) };
+                        });
+                        return { ...s, cells: nextCells };
+                      })
+                    );
+                  }}
+                >
+                  {lang === 'vi' ? 'Thay thế tất cả (Replace All)' : 'Replace All'}
+                </button>
               </div>
             </div>
           </div>

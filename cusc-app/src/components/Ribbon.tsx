@@ -380,6 +380,8 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       groups: [
         {
           title: t('grp.pageSetup'),
+          dialogCommand: 'openPrintPreview',
+          dialogTitle: lang === 'vi' ? 'Thiết lập trang & Xem in (Page Setup)' : 'Page Setup & Print Preview',
           items: [
             { id: 'ex-port', label: lang === 'vi' ? 'Khổ Dọc' : 'Portrait', icon: 'page-break', command: 'setOrientation', value: 'portrait', large: true },
             { id: 'ex-land', label: lang === 'vi' ? 'Khổ Ngang' : 'Landscape', icon: 'columns', command: 'setOrientation', value: 'landscape', large: true },
@@ -399,6 +401,8 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       groups: [
         {
           title: 'Function Library',
+          dialogCommand: 'openFxModal',
+          dialogTitle: lang === 'vi' ? 'Danh sách hàm Excel (Insert Function)' : 'Insert Function (fx)',
           items: [
             { id: 'fx-dlg', label: 'Insert fx', icon: 'fx', command: 'openFxModal', large: true, primary: true },
             { id: 'f-sum', label: 'SUM', icon: 'sum', command: 'insertFormula', value: '=SUM(D2:D3)', large: true },
@@ -427,6 +431,8 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
       groups: [
         {
           title: lang === 'vi' ? 'Sắp xếp & Lọc (Sort & Filter)' : 'Sort & Filter',
+          dialogCommand: 'openSortModal',
+          dialogTitle: lang === 'vi' ? 'Sắp xếp nâng cao (Custom Sort)' : 'Custom Sort',
           items: [
             { id: 'sort-a', label: 'Sort A→Z', icon: 'sort-asc', command: 'sortAsc', large: true },
             { id: 'sort-z', label: 'Sort Z→A', icon: 'sort-desc', command: 'sortDesc', large: true },
@@ -540,6 +546,21 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t, lang) : buildPptTabs(t);
   const accent = module === 'word' ? '#185abd' : module === 'excel' ? '#107c41' : '#c43e1c';
   const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs.find((tab) => tab.id === 'home') || tabs[1];
+
+  const renderLauncher = (cmd: string, title: string) => (
+    <button
+      type="button"
+      className="cusc-ribbon-launcher"
+      title={title}
+      onClick={() => onCommand(cmd)}
+    >
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <path d="M10 6V10H2V2H6" />
+        <path d="M5 5L10 10" />
+        <path d="M7 10H10V7" />
+      </svg>
+    </button>
+  );
 
   const tip = (title: string, desc?: string, shortcut?: string) => ({
     onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
@@ -686,7 +707,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('removeFormat')} {...tip(t('cmd.clearFmt'), t('tip.clearFmt'))}><FluentIcon name="eraser" size={16} /></button>
                   </div>
                 </div>
-                <div className="cusc-ribbon-group-title">{t('grp.font')}</div>
+                <div className="cusc-ribbon-group-title">
+                  {t('grp.font')}
+                  {renderLauncher('openFontDialog', lang === 'vi' ? 'Cài đặt phông chữ chi tiết (Font)' : 'Font Settings')}
+                </div>
               </div>
 
               {/* Paragraph */}
@@ -717,7 +741,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('toggleParaBorder')} {...tip('Borders', 'Add paragraph border.')}><FluentIcon name="table" size={16} /></button>
                   </div>
                 </div>
-                <div className="cusc-ribbon-group-title">{t('grp.paragraph')}</div>
+                <div className="cusc-ribbon-group-title">
+                  {t('grp.paragraph')}
+                  {renderLauncher('openParagraphDialog', lang === 'vi' ? 'Cài đặt đoạn văn chi tiết (Paragraph)' : 'Paragraph Settings')}
+                </div>
               </div>
 
               {/* Styles */}
@@ -856,7 +883,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     </div>
                   </div>
                 </div>
-                <div className="cusc-ribbon-group-title">{t('grp.font')} &amp; Align</div>
+                <div className="cusc-ribbon-group-title">
+                  {t('grp.font')} &amp; Align
+                  {renderLauncher('openFormatCellsDialog', lang === 'vi' ? 'Định dạng ô chi tiết (Format Cells)' : 'Format Cells')}
+                </div>
               </div>
 
               {/* Number Format */}
@@ -869,7 +899,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <option value="percent">Percent (%)</option>
                   </select>
                 </div>
-                <div className="cusc-ribbon-group-title">Number</div>
+                <div className="cusc-ribbon-group-title">
+                  Number
+                  {renderLauncher('openNumberDialog', lang === 'vi' ? 'Định dạng số chi tiết (Number Format)' : 'Number Format Settings')}
+                </div>
               </div>
 
               {/* Cells & Editing */}
@@ -904,7 +937,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <span>Sort A→Z</span>
                   </button>
                 </div>
-                <div className="cusc-ribbon-group-title">Cells &amp; Editing</div>
+                <div className="cusc-ribbon-group-title">
+                  Cells &amp; Editing
+                  {renderLauncher('openFindReplaceDialog', lang === 'vi' ? 'Tìm kiếm & Thay thế (Find & Replace)' : 'Find & Replace (Ctrl+H)')}
+                </div>
               </div>
 
               {/* File & Export */}
@@ -1001,7 +1037,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     <button className="cusc-btn compact" onClick={() => onCommand('removeFormat')} {...tip(t('cmd.clearFmt'), t('tip.clearFmt'))}><FluentIcon name="eraser" size={16} /></button>
                   </div>
                 </div>
-                <div className="cusc-ribbon-group-title">{t('grp.font')}</div>
+                <div className="cusc-ribbon-group-title">
+                  {t('grp.font')}
+                  {renderLauncher('openFontDialog', lang === 'vi' ? 'Cài đặt phông chữ chi tiết (Font)' : 'Font Settings')}
+                </div>
               </div>
 
               {/* Paragraph */}
@@ -1079,7 +1118,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                     onSelectColor={(c) => onCommand('setPageColor', c)}
                   />
                 </div>
-                <div className="cusc-ribbon-group-title">{t('grp.pageSetup')}</div>
+                <div className="cusc-ribbon-group-title">
+                  {t('grp.pageSetup')}
+                  {renderLauncher('openPageSetupDialog', lang === 'vi' ? 'Thiết lập trang chi tiết (Page Setup)' : 'Page Setup')}
+                </div>
               </div>
 
               {/* Quick Export */}
@@ -1131,7 +1173,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
                       );
                     })}
                   </div>
-                  <div className="cusc-ribbon-group-title">{grp.title}</div>
+                  <div className="cusc-ribbon-group-title">
+                    {grp.title}
+                    {grp.dialogCommand && renderLauncher(grp.dialogCommand, grp.dialogTitle || grp.title)}
+                  </div>
                 </div>
               ))}
             </div>
