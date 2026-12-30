@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from
 import * as XLSX from 'xlsx';
 import { ExcelUiState, Lang, SheetCell, SheetData } from '../types';
 import { FluentIcon } from '../icons/Office2024Icons';
+import { DraggableDialog } from './DraggableDialog';
 import { isNativeDesktop, nativeExportPdf, nativeGetPrinters, nativeOpenFile, nativePrintSystem, nativePrintWithSettings, nativeSaveFile } from '../utils/nativeBridge';
 
 export interface ExcelEditorHandle {
@@ -2200,6 +2201,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           minWidth: colWidths[cIdx] ?? 96,
                           maxWidth: colWidths[cIdx] ?? 96,
                           height: rowH,
+                          fontFamily: cell?.fontFamily || undefined,
+                          fontSize: cell?.fontSize ? `${cell.fontSize}px` : undefined,
                           fontWeight: cell?.bold ? 700 : 400,
                           fontStyle: cell?.italic ? 'italic' : 'normal',
                           textDecoration: cell?.underline ? 'underline' : 'none',
@@ -3088,18 +3091,21 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         )}
 
         {showFormatCellsModal && (() => {
-          const previewVal = currentCell.raw
-            ? formatCellValue(evalFormula(currentCell.raw, activeSheet.cells), currentCell.numberFormat)
-            : 'AaBbCc 123,456';
-          const isPreviewNum = previewVal !== '' && !previewVal.startsWith('#') && !Number.isNaN(toNumber(previewVal));
-          const cb = currentCell.borders || (currentCell.border ? { top: true, right: true, bottom: true, left: true } : {});
+          const rawEval = currentCell.raw ? evalFormula(currentCell.raw, activeSheet.cells) : '1234.5';
+          const numSampleBase = !Number.isNaN(toNumber(rawEval)) && rawEval !== '' ? rawEval : '1234.5';
           return (
-          <div className="cusc-modal-backdrop" onClick={() => setShowFormatCellsModal(false)}>
-            <div className="cusc-dialog" style={{ width: 680, height: 480 }} onClick={(e) => e.stopPropagation()}>
-              <div className="cusc-dialog-hdr excel">
-                <span>{lang === 'vi' ? `Format Cells — ${selectedCell} (Ctrl+1)` : `Format Cells — ${selectedCell} (Ctrl+1)`}</span>
-                <button className="cusc-dialog-close" onClick={() => setShowFormatCellsModal(false)}>✕</button>
-              </div>
+          <DraggableDialog
+            title={lang === 'vi' ? `Format Cells — ${selectedCell} (Ctrl+1)` : `Format Cells — ${selectedCell} (Ctrl+1)`}
+            accent="excel"
+            width={680}
+            height={440}
+            onClose={() => setShowFormatCellsModal(false)}
+            footer={
+              <button className="cusc-btn primary" style={{ background: '#107c41', color: '#fff' }} onClick={() => setShowFormatCellsModal(false)}>
+                OK
+              </button>
+            }
+          >
               <div className="cusc-dialog-split">
                 {/* Left Vertical Tabs */}
                 <div className="cusc-dialog-vtabs">
@@ -3122,7 +3128,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     </button>
                   ))}
                 </div>
-                {/* Right 2 Regions: Top Options + Bottom Live Preview */}
+                {/* Right Options with Per-Option Live Previews */}
                 <div className="cusc-dialog-right">
                   <div className="cusc-dialog-options">
                 {formatCellsTab === 'font' && (
@@ -3155,7 +3161,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                       </div>
                     </div>
                     <div className="cusc-dialog-section">
-                      <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Màu sắc & Xem trước' : 'Colors & Preview'}</div>
+                      <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Màu sắc & Mẫu chữ' : 'Colors & Font Preview'}</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span>{lang === 'vi' ? 'Màu chữ:' : 'Font Color:'}</span>
@@ -3178,7 +3184,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                           backgroundColor: currentCell.bg || '#ffffff',
                         }}
                       >
-                        AaBbCc 123,456 — CUSC OFFICE
+                        AaBbCc 123,456 — {currentCell.fontFamily || 'Calibri'} {currentCell.fontSize || 12}pt
                       </div>
                     </div>
                   </>
@@ -3188,8 +3194,9 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Căn lề & Ngắt dòng' : 'Alignment & Wrapping'}</div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       {(['left', 'center', 'right'] as const).map((al) => (
-                        <button key={al} className={`cusc-btn compact ${currentCell.align === al ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ align: al })} style={{ flex: 1, justifyContent: 'center', textTransform: 'capitalize' }}>
-                          {al}
+                        <button key={al} className={`cusc-btn compact ${currentCell.align === al ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ align: al })} style={{ flex: 1, justifyContent: 'center', textTransform: 'capitalize', gap: 6 }}>
+                          <FluentIcon name={`align-${al}`} size={14} />
+                          <span>{al}</span>
                         </button>
                       ))}
                     </div>
@@ -3263,12 +3270,12 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                 )}
                 {formatCellsTab === 'number' && (
                   <div className="cusc-dialog-section">
-                    <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Chọn định dạng hiển thị số' : 'Number Format Category'}</div>
+                    <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Chọn định dạng (kèm kết quả mẫu)' : 'Number Format Category (Live Sample)'}</div>
                     {[
-                      { id: 'general', label: 'General', sample: '1234.5' },
-                      { id: 'number', label: 'Number (1,234.00)', sample: '1,234.50' },
-                      { id: 'currency', label: 'Currency (₫)', sample: '1,234 ₫' },
-                      { id: 'percent', label: 'Percent (%)', sample: '125.0%' },
+                      { id: 'general', label: 'General', sample: formatCellValue(numSampleBase, 'general') },
+                      { id: 'number', label: 'Number (1,234.00)', sample: formatCellValue(numSampleBase, 'number') },
+                      { id: 'currency', label: 'Currency (₫)', sample: formatCellValue(numSampleBase, 'currency') },
+                      { id: 'percent', label: 'Percent (%)', sample: formatCellValue(numSampleBase, 'percent') },
                     ].map((nf) => (
                       <button
                         key={nf.id}
@@ -3475,38 +3482,9 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   </div>
                 )}
                   </div>
-                  {/* Region 2: Live Preview */}
-                  <div className="cusc-dialog-preview-card">
-                    <div className="cusc-dialog-section-title" style={{ marginBottom: 6 }}>
-                      {lang === 'vi' ? `Xem trước kết quả (${selectedCell})` : `Live Preview (${selectedCell})`}
-                    </div>
-                    <div
-                      className="cusc-dialog-preview"
-                      style={{
-                        justifyContent: (currentCell.align || (isPreviewNum ? 'right' : 'left')) === 'right' ? 'flex-end' : (currentCell.align === 'center' ? 'center' : 'flex-start'),
-                        fontFamily: currentCell.fontFamily || 'Calibri',
-                        fontSize: currentCell.fontSize || 13,
-                        fontWeight: currentCell.bold ? 700 : 400,
-                        fontStyle: currentCell.italic ? 'italic' : 'normal',
-                        textDecoration: currentCell.underline ? 'underline' : 'none',
-                        color: currentCell.color || '#1f1f1f',
-                        backgroundColor: currentCell.bg || '#ffffff',
-                        borderTop: cb.top ? '2px solid #1f2937' : '1px dashed #cbd5e1',
-                        borderRight: cb.right ? '2px solid #1f2937' : '1px dashed #cbd5e1',
-                        borderBottom: cb.bottom ? '2px solid #1f2937' : '1px dashed #cbd5e1',
-                        borderLeft: cb.left ? '2px solid #1f2937' : '1px dashed #cbd5e1',
-                      }}
-                    >
-                      {previewVal}
-                    </div>
-                  </div>
                 </div>
               </div>
-              <div className="cusc-dialog-ftr">
-                <button className="cusc-btn primary" style={{ background: '#107c41', color: '#fff' }} onClick={() => setShowFormatCellsModal(false)}>OK</button>
-              </div>
-            </div>
-          </div>
+          </DraggableDialog>
           );
         })()}
 

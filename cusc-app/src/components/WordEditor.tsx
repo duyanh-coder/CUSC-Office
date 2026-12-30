@@ -4,6 +4,7 @@ import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, 
 import { Lang, OfficeOptions, PageNumberFormat, PageNumberPosition, PaperSizeKey, SelectionFormatState, WordContextType, WordPageSettings, WordViewMode } from '../types';
 import { createTranslator } from '../i18n/translations';
 import { isNativeDesktop, nativeExportPdf, nativeGetPrinters, nativeOpenFile, nativePrintSystem, nativePrintWithSettings, nativeSaveFile } from '../utils/nativeBridge';
+import { DraggableDialog } from './DraggableDialog';
 
 export interface WordEditorHandle {
   execCommand: (cmd: string, value?: string) => void;
@@ -1847,12 +1848,18 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
       )}
 
       {showDetailDialog && (
-        <div className="cusc-modal-backdrop" onClick={() => setShowDetailDialog(null)}>
-          <div className="cusc-dialog" style={{ width: 580, height: 450 }} onClick={(e) => e.stopPropagation()}>
-            <div className="cusc-dialog-hdr word">
-              <span>{lang === 'vi' ? 'Bảng điều khiển & Định dạng Word (Format & Page Setup)' : 'Word Format & Page Setup'}</span>
-              <button className="cusc-dialog-close" onClick={() => setShowDetailDialog(null)}>✕</button>
-            </div>
+        <DraggableDialog
+          title={lang === 'vi' ? 'Bảng điều khiển & Định dạng Word (Format & Page Setup)' : 'Word Format & Page Setup'}
+          accent="word"
+          width={580}
+          height={440}
+          onClose={() => setShowDetailDialog(null)}
+          footer={
+            <button className="cusc-btn primary" style={{ background: '#185abd', color: '#fff' }} onClick={() => setShowDetailDialog(null)}>
+              OK
+            </button>
+          }
+        >
             <div className="cusc-dialog-body">
               <div className="cusc-dialog-tabs">
                 {([
@@ -1876,7 +1883,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Font</div>
-                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="Calibri" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontName', false, e.target.value); detectSelectionFormat(); }}>
+                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="Calibri" onChange={(e) => { restoreSelection(); editorRef.current?.focus(); document.execCommand('fontName', false, e.target.value); detectSelectionFormat(); }}>
                           <option value="Calibri">Calibri</option>
                           <option value="Segoe UI">Segoe UI</option>
                           <option value="Times New Roman">Times New Roman</option>
@@ -1887,7 +1894,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       </label>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Size</div>
-                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="3" onChange={(e) => { editorRef.current?.focus(); document.execCommand('fontSize', false, e.target.value); detectSelectionFormat(); }}>
+                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="3" onChange={(e) => { restoreSelection(); editorRef.current?.focus(); document.execCommand('fontSize', false, e.target.value); detectSelectionFormat(); }}>
                           <option value="1">8 pt</option>
                           <option value="2">10 pt</option>
                           <option value="3">12 pt</option>
@@ -1902,16 +1909,16 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   <div className="cusc-dialog-section">
                     <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Kiểu chữ & Hiệu ứng' : 'Style & Effects'}</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      <button className={`cusc-btn compact ${document.queryCommandState('bold') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('bold'); detectSelectionFormat(); }}><strong>Bold</strong></button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('italic') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('italic'); detectSelectionFormat(); }}><em>Italic</em></button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('underline') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('underline'); detectSelectionFormat(); }}><u>Underline</u></button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('strikeThrough') ? 'active-fmt' : ''}`} onClick={() => { editorRef.current?.focus(); document.execCommand('strikeThrough'); detectSelectionFormat(); }}><s>Strike</s></button>
-                      <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('superscript'); }}>X²</button>
-                      <button className="cusc-btn compact" onClick={() => { editorRef.current?.focus(); document.execCommand('subscript'); }}>X₂</button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('bold') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('bold'); detectSelectionFormat(); }}><strong>Bold</strong></button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('italic') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('italic'); detectSelectionFormat(); }}><em>Italic</em></button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('underline') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('underline'); detectSelectionFormat(); }}><u>Underline</u></button>
+                      <button className={`cusc-btn compact ${document.queryCommandState('strikeThrough') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('strikeThrough'); detectSelectionFormat(); }}><s>Strike</s></button>
+                      <button className="cusc-btn compact" onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('superscript'); }}>X²</button>
+                      <button className="cusc-btn compact" onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('subscript'); }}>X₂</button>
                     </div>
                     <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
                       <span>{lang === 'vi' ? 'Màu chữ (Font Color):' : 'Font Color:'}</span>
-                      <input type="color" defaultValue="#1f1f1f" onChange={(e) => { editorRef.current?.focus(); document.execCommand('foreColor', false, e.target.value); }} />
+                      <input type="color" defaultValue="#1f1f1f" onChange={(e) => { restoreSelection(); editorRef.current?.focus(); document.execCommand('foreColor', false, e.target.value); }} />
                     </label>
                   </div>
                 </>
@@ -2000,11 +2007,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 </>
               )}
             </div>
-            <div className="cusc-dialog-ftr">
-              <button className="cusc-btn primary" style={{ background: '#185abd', color: '#fff' }} onClick={() => setShowDetailDialog(null)}>OK</button>
-            </div>
-          </div>
-        </div>
+        </DraggableDialog>
       )}
 
       {showPrintModal && (() => {
