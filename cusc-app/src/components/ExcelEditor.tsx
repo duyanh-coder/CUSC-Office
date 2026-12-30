@@ -1804,7 +1804,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             if (k === 'u') { e.preventDefault(); updateSelectionCells({ underline: !currentCell.underline }); return; }
             if (k === 's') { e.preventDefault(); void exportXlsx(); return; }
             if (k === 'p') { e.preventDefault(); void handlePrintPreviewOpen(); return; }
-            if (k === 'f' || k === 'h') { e.preventDefault(); setShowFindReplaceModal(true); return; }
+            if (k === 'f' || k === 'h') { e.preventDefault(); setFormatCellsTab('find'); setShowFormatCellsModal(true); return; }
+            if (k === '1') { e.preventDefault(); setFormatCellsTab('number'); setShowFormatCellsModal(true); return; }
             if (k === 'a') {
               e.preventDefault();
               setSelectedCell('A1');
@@ -2433,6 +2434,9 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             <div className="cusc-context-sep" />
             <button className="cusc-context-item" onClick={() => { startOrApplyFormatPainter(); setContextMenu(null); }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="paintbrush" size={14} /> {lang === 'vi' ? 'Sao chép định dạng (Format Paint)' : 'Format Paint'}</span>
+            </button>
+            <button className="cusc-context-item" onClick={() => { setFormatCellsTab('number'); setShowFormatCellsModal(true); setContextMenu(null); }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="fx" size={14} /> {lang === 'vi' ? 'Định dạng ô (Format Cells...)' : 'Format Cells...'}</span><span style={{ color: '#888' }}>Ctrl+1</span>
             </button>
             <button className="cusc-context-item" onClick={() => { updateSelectionCells({ raw: '' }); setContextMenu(null); }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="clear-cell" size={14} /> {lang === 'vi' ? 'Xóa nội dung (Clear Contents)' : 'Clear Contents'}</span><span style={{ color: '#888' }}>Del</span>
@@ -3083,35 +3087,44 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           </div>
         )}
 
-        {showFormatCellsModal && (
+        {showFormatCellsModal && (() => {
+          const previewVal = currentCell.raw
+            ? formatCellValue(evalFormula(currentCell.raw, activeSheet.cells), currentCell.numberFormat)
+            : 'AaBbCc 123,456';
+          const isPreviewNum = previewVal !== '' && !previewVal.startsWith('#') && !Number.isNaN(toNumber(previewVal));
+          const cb = currentCell.borders || (currentCell.border ? { top: true, right: true, bottom: true, left: true } : {});
+          return (
           <div className="cusc-modal-backdrop" onClick={() => setShowFormatCellsModal(false)}>
-            <div className="cusc-dialog" style={{ width: 620, height: 470 }} onClick={(e) => e.stopPropagation()}>
+            <div className="cusc-dialog" style={{ width: 680, height: 480 }} onClick={(e) => e.stopPropagation()}>
               <div className="cusc-dialog-hdr excel">
-                <span>{lang === 'vi' ? 'Bảng điều khiển & Định dạng Excel (Format & Tools)' : 'Excel Format & Tools'}</span>
+                <span>{lang === 'vi' ? `Format Cells — ${selectedCell} (Ctrl+1)` : `Format Cells — ${selectedCell} (Ctrl+1)`}</span>
                 <button className="cusc-dialog-close" onClick={() => setShowFormatCellsModal(false)}>✕</button>
               </div>
-              <div className="cusc-dialog-body">
-                <div className="cusc-dialog-tabs" style={{ flexWrap: 'wrap' }}>
+              <div className="cusc-dialog-split">
+                {/* Left Vertical Tabs */}
+                <div className="cusc-dialog-vtabs">
                   {([
-                    { id: 'font', label: lang === 'vi' ? 'Phông chữ' : 'Font' },
-                    { id: 'alignment', label: lang === 'vi' ? 'Căn lề' : 'Alignment' },
-                    { id: 'border', label: lang === 'vi' ? 'Đường viền' : 'Border' },
                     { id: 'number', label: lang === 'vi' ? 'Định dạng số' : 'Number' },
+                    { id: 'alignment', label: lang === 'vi' ? 'Căn lề' : 'Alignment' },
+                    { id: 'font', label: lang === 'vi' ? 'Phông chữ' : 'Font' },
+                    { id: 'border', label: lang === 'vi' ? 'Đường viền' : 'Border' },
                     { id: 'sort', label: lang === 'vi' ? 'Sắp xếp & Lọc' : 'Sort & Filter' },
-                    { id: 'fx', label: lang === 'vi' ? 'Hàm (fx)' : 'Functions' },
-                    { id: 'find', label: lang === 'vi' ? 'Tìm & Thay' : 'Find' },
+                    { id: 'fx', label: lang === 'vi' ? 'Hàm (fx)' : 'Functions (fx)' },
+                    { id: 'find', label: lang === 'vi' ? 'Tìm & Thay' : 'Find & Replace' },
                     { id: 'page', label: lang === 'vi' ? 'Thiết lập trang' : 'Page Setup' },
                   ] as const).map((tb) => (
                     <button
                       key={tb.id}
-                      className={`cusc-dialog-tab ${formatCellsTab === tb.id ? 'active' : ''}`}
+                      className={`cusc-dialog-vtab ${formatCellsTab === tb.id ? 'active' : ''}`}
                       onClick={() => setFormatCellsTab(tb.id)}
-                      style={{ flex: '0 0 auto', padding: '5px 9px' }}
                     >
                       {tb.label}
                     </button>
                   ))}
                 </div>
+                {/* Right 2 Regions: Top Options + Bottom Live Preview */}
+                <div className="cusc-dialog-right">
+                  <div className="cusc-dialog-options">
                 {formatCellsTab === 'font' && (
                   <>
                     <div className="cusc-dialog-section">
@@ -3461,13 +3474,41 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     </div>
                   </div>
                 )}
+                  </div>
+                  {/* Region 2: Live Preview */}
+                  <div className="cusc-dialog-preview-card">
+                    <div className="cusc-dialog-section-title" style={{ marginBottom: 6 }}>
+                      {lang === 'vi' ? `Xem trước kết quả (${selectedCell})` : `Live Preview (${selectedCell})`}
+                    </div>
+                    <div
+                      className="cusc-dialog-preview"
+                      style={{
+                        justifyContent: (currentCell.align || (isPreviewNum ? 'right' : 'left')) === 'right' ? 'flex-end' : (currentCell.align === 'center' ? 'center' : 'flex-start'),
+                        fontFamily: currentCell.fontFamily || 'Calibri',
+                        fontSize: currentCell.fontSize || 13,
+                        fontWeight: currentCell.bold ? 700 : 400,
+                        fontStyle: currentCell.italic ? 'italic' : 'normal',
+                        textDecoration: currentCell.underline ? 'underline' : 'none',
+                        color: currentCell.color || '#1f1f1f',
+                        backgroundColor: currentCell.bg || '#ffffff',
+                        borderTop: cb.top ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                        borderRight: cb.right ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                        borderBottom: cb.bottom ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                        borderLeft: cb.left ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                      }}
+                    >
+                      {previewVal}
+                    </div>
+                  </div>
+                </div>
               </div>
               <div className="cusc-dialog-ftr">
                 <button className="cusc-btn primary" style={{ background: '#107c41', color: '#fff' }} onClick={() => setShowFormatCellsModal(false)}>OK</button>
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {showFindReplaceModal && (
           <div className="cusc-modal-backdrop" onClick={() => setShowFindReplaceModal(false)}>

@@ -1370,6 +1370,77 @@ html, body, #root {
   gap: 8px;
 }
 
+.cusc-dialog-split {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.cusc-dialog-vtabs {
+  width: 154px;
+  background: #f1f5f9;
+  border-right: 1px solid #e2e8f0;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+
+.cusc-dialog-vtab {
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cusc-dialog-vtab:hover {
+  background: #e2e8f0;
+}
+
+.cusc-dialog-vtab.active {
+  background: #ffffff;
+  color: #107c41;
+  font-weight: 700;
+  border-left-color: #107c41;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.cusc-dialog-right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.cusc-dialog-options {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cusc-dialog-preview-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+}
+
 /* Excel Grid */
 .cusc-excel-wrap {
   flex: 1;
