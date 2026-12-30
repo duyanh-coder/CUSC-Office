@@ -604,6 +604,7 @@ export const App: React.FC = () => {
                   pptRefs.current[tab.id] = el;
                 }}
                 docTitle={tab.title}
+                lang={lang}
                 initialSlides={tab.initialSlides}
                 onStatsChange={(s) => activeId === tab.id && setStatusText(s)}
                 onFormatPainterChange={(active) => activeId === tab.id && setFormatPainterActive(active)}

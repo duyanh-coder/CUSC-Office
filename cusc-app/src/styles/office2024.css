@@ -1904,16 +1904,83 @@ html, body, #root {
 }
 
 .cusc-ppt-slide {
+  position: relative;
   width: 860px;
   aspect-ratio: 16 / 9;
   border-radius: 6px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
-  padding: 48px 56px;
+  overflow: hidden;
+}
+
+.cusc-ppt-box {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1.5px dashed transparent;
+  cursor: move;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 16px;
 }
+
+.cusc-ppt-box:hover {
+  border-color: rgba(196, 62, 28, 0.45);
+}
+
+.cusc-ppt-box.selected {
+  border: 1.5px solid #c43e1c;
+}
+
+.cusc-ppt-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: #ffffff;
+  border: 1.5px solid #c43e1c;
+  border-radius: 2px;
+  z-index: 6;
+}
+
+.cusc-ppt-anim-badge {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+@keyframes pptFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pptFlyLeft { from { opacity: 0; transform: translateX(-48px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes pptFlyBottom { from { opacity: 0; transform: translateY(42px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pptZoomIn { from { opacity: 0; transform: scale(0.75); } to { opacity: 1; transform: scale(1); } }
+@keyframes pptBounce {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pptSlideUp { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pptWipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+.ppt-anim-fade { animation: pptFadeIn 0.45s ease both; }
+.ppt-anim-fly-left { animation: pptFlyLeft 0.5s ease both; }
+.ppt-anim-fly-bottom { animation: pptFlyBottom 0.5s ease both; }
+.ppt-anim-zoom { animation: pptZoomIn 0.45s ease both; }
+.ppt-anim-bounce { animation: pptBounce 0.55s ease both; }
+
+.ppt-tr-fade { animation: pptFadeIn var(--ppt-tr-dur, 0.5s) ease both; }
+.ppt-tr-slide-left { animation: pptFlyLeft var(--ppt-tr-dur, 0.5s) ease both; }
+.ppt-tr-slide-up { animation: pptSlideUp var(--ppt-tr-dur, 0.5s) ease both; }
+.ppt-tr-zoom { animation: pptZoomIn var(--ppt-tr-dur, 0.5s) ease both; }
+.ppt-tr-wipe { animation: pptWipe var(--ppt-tr-dur, 0.5s) ease both; }
 
 .cusc-ppt-slide.slide-light { background: #ffffff; color: #242424; }
 .cusc-ppt-slide.slide-blue { background: linear-gradient(135deg, #0f6cbd 0%, #0a3d6e 100%); color: #ffffff; }

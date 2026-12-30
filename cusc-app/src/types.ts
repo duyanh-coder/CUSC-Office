@@ -85,6 +85,28 @@ export interface RibbonTab {
   groups: RibbonGroup[];
 }
 
+export type PptAnimationType = 'none' | 'fade' | 'fly-left' | 'fly-bottom' | 'zoom' | 'bounce';
+export type PptTransitionType = 'none' | 'fade' | 'slide-left' | 'slide-up' | 'zoom' | 'wipe';
+
+export interface SlideBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  fontSize?: number;
+  fontFamily?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: 'left' | 'center' | 'right';
+  color?: string;
+  bg?: string;
+  borderColor?: string;
+  animation?: PptAnimationType;
+}
+
 export interface SlideItem {
   id: string;
   title: string;
@@ -93,6 +115,9 @@ export interface SlideItem {
   notes: string;
   theme: 'light' | 'blue' | 'dark' | 'warm';
   layout: 'title' | 'title-content' | 'two-column';
+  boxes?: SlideBox[];
+  transition?: PptTransitionType;
+  transitionDuration?: number;
 }
 
 export interface SheetCell {

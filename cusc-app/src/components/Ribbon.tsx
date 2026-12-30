@@ -491,19 +491,148 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
   ];
 }
 
-function buildPptTabs(t: (k: string) => string): RibbonTab[] {
+function buildPptTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
   return [
     { id: 'file', label: t('tab.file'), isFile: true, groups: [] },
     {
       id: 'home',
       label: t('tab.home'),
       groups: [
-        { title: 'Slides', items: [{ id: 'new-slide', label: 'New Slide', icon: 'plus', command: 'addSlide', large: true, primary: true }, { id: 'dup-slide', label: 'Duplicate', icon: 'copy', command: 'duplicateSlide', large: true }, { id: 'ppt-fp', label: 'Format Painter', icon: 'paintbrush', command: 'formatPainter', large: true }] },
-        { title: t('grp.export'), items: [{ id: 'open-pptx', label: 'Open .pptx', icon: 'open', command: 'openFile', large: true }, { id: 'save-pptx', label: 'Save .pptx', icon: 'save', command: 'savePptx', large: true }, { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true }] },
+        {
+          title: 'Slides',
+          items: [
+            { id: 'new-slide', label: lang === 'vi' ? 'Thêm Slide' : 'New Slide', icon: 'plus', command: 'addSlide', large: true, primary: true },
+            { id: 'dup-slide', label: lang === 'vi' ? 'Nhân bản' : 'Duplicate', icon: 'copy', command: 'duplicateSlide', large: true },
+            { id: 'del-slide', label: lang === 'vi' ? 'Xóa Slide' : 'Delete Slide', icon: 'sheet-del', command: 'deleteSlide', large: true },
+            { id: 'ppt-fp', label: 'Format Paint', icon: 'paintbrush', command: 'formatPainter', large: true },
+          ],
+        },
+        {
+          title: 'Textbox',
+          items: [
+            { id: 'add-tb', label: '+ Textbox', icon: 'plus', command: 'addTextbox', large: true },
+            { id: 'del-tb', label: lang === 'vi' ? 'Xóa khung' : 'Delete Box', icon: 'clear-cell', command: 'deleteTextbox', large: true },
+            { id: 'tb-bold', label: 'B', icon: 'bold', command: 'boxBold', compact: true },
+            { id: 'tb-italic', label: 'I', icon: 'italic', command: 'boxItalic', compact: true },
+            { id: 'tb-ul', label: 'U', icon: 'underline', command: 'boxUnderline', compact: true },
+            { id: 'tb-al', label: 'Left', icon: 'align-left', command: 'boxAlign', value: 'left', compact: true },
+            { id: 'tb-ac', label: 'Center', icon: 'align-center', command: 'boxAlign', value: 'center', compact: true },
+            { id: 'tb-ar', label: 'Right', icon: 'align-right', command: 'boxAlign', value: 'right', compact: true },
+            { id: 'tb-fup', label: 'A+', command: 'boxFontUp', compact: true },
+            { id: 'tb-fdn', label: 'A-', command: 'boxFontDown', compact: true },
+          ],
+        },
+        {
+          title: t('grp.export'),
+          items: [
+            { id: 'open-pptx', label: 'Open .pptx', icon: 'open', command: 'openFile', large: true },
+            { id: 'save-pptx', label: 'Save .pptx', icon: 'save', command: 'savePptx', large: true },
+            { id: 'ppt-print', label: t('cmd.print'), icon: 'print', command: 'openPrintDialog', large: true },
+            { id: 'export-pdf', label: t('cmd.exportPdf'), icon: 'pdf', command: 'exportPdf', large: true },
+          ],
+        },
       ],
     },
-    { id: 'design', label: t('tab.design'), groups: [{ title: 'Themes', items: [{ id: 't-light', label: 'Light', command: 'setTheme', value: 'light', large: true }, { id: 't-blue', label: 'Blue', command: 'setTheme', value: 'blue', large: true }, { id: 't-dark', label: 'Dark', command: 'setTheme', value: 'dark', large: true }] }] },
-    { id: 'slideshow', label: t('tab.slideshow'), groups: [{ title: 'Start', items: [{ id: 'play', label: 'Start (F5)', icon: 'play', command: 'startShow', large: true, primary: true }] }] },
+    {
+      id: 'insert',
+      label: t('tab.insert'),
+      groups: [
+        {
+          title: 'Textbox & Callouts',
+          items: [
+            { id: 'ins-tb', label: 'Textbox', icon: 'plus', command: 'addTextbox', large: true, primary: true },
+            { id: 'ins-title', label: 'Title Box', icon: 'bold', command: 'addTitleBox', large: true },
+            { id: 'ins-callout', label: 'Callout Box', icon: 'comment', command: 'addCalloutBox', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'design',
+      label: t('tab.design'),
+      groups: [
+        {
+          title: 'Themes',
+          items: [
+            { id: 't-light', label: 'Light', command: 'setTheme', value: 'light', large: true },
+            { id: 't-blue', label: 'Blue', command: 'setTheme', value: 'blue', large: true },
+            { id: 't-dark', label: 'Dark', command: 'setTheme', value: 'dark', large: true },
+            { id: 't-warm', label: 'Warm', command: 'setTheme', value: 'warm', large: true },
+          ],
+        },
+        {
+          title: 'Layouts',
+          items: [
+            { id: 'l-title', label: 'Title Slide', icon: 'table', command: 'setLayout', value: 'title', large: true },
+            { id: 'l-content', label: 'Title + Body', icon: 'columns', command: 'setLayout', value: 'title-content', large: true },
+            { id: 'l-two', label: '2 Columns', icon: 'columns', command: 'setLayout', value: 'two-column', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'transitions',
+      label: lang === 'vi' ? 'Chuyển trang' : 'Transitions',
+      groups: [
+        {
+          title: lang === 'vi' ? 'Hiệu ứng chuyển Slide' : 'Page Transition',
+          items: [
+            { id: 'tr-none', label: 'None', command: 'setTransition', value: 'none', large: true },
+            { id: 'tr-fade', label: 'Fade', icon: 'play', command: 'setTransition', value: 'fade', large: true },
+            { id: 'tr-slide', label: 'Slide Left', icon: 'indent-dec', command: 'setTransition', value: 'slide-left', large: true },
+            { id: 'tr-up', label: 'Slide Up', icon: 'fn-max', command: 'setTransition', value: 'slide-up', large: true },
+            { id: 'tr-zoom', label: 'Zoom', icon: 'search', command: 'setTransition', value: 'zoom', large: true },
+            { id: 'tr-wipe', label: 'Wipe', icon: 'replace', command: 'setTransition', value: 'wipe', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Áp dụng' : 'Timing',
+          items: [
+            { id: 'tr-prev', label: lang === 'vi' ? 'Xem thử' : 'Preview', icon: 'play', command: 'previewSlide', large: true, primary: true },
+            { id: 'tr-all', label: lang === 'vi' ? 'Áp dụng tất cả' : 'Apply All', icon: 'copy', command: 'applyTransitionAll', large: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'animations',
+      label: lang === 'vi' ? 'Hoạt ảnh' : 'Animations',
+      groups: [
+        {
+          title: lang === 'vi' ? 'Hiệu ứng Textbox đang chọn' : 'Textbox Animation',
+          items: [
+            { id: 'an-none', label: 'None', command: 'setBoxAnimation', value: 'none', large: true },
+            { id: 'an-fade', label: 'Fade In', icon: 'play', command: 'setBoxAnimation', value: 'fade', large: true },
+            { id: 'an-left', label: 'Fly Left', icon: 'indent-inc', command: 'setBoxAnimation', value: 'fly-left', large: true },
+            { id: 'an-btm', label: 'Fly Bottom', icon: 'fn-max', command: 'setBoxAnimation', value: 'fly-bottom', large: true },
+            { id: 'an-zoom', label: 'Zoom In', icon: 'search', command: 'setBoxAnimation', value: 'zoom', large: true },
+            { id: 'an-bnc', label: 'Bounce', icon: 'omega', command: 'setBoxAnimation', value: 'bounce', large: true },
+          ],
+        },
+        {
+          title: lang === 'vi' ? 'Xem thử' : 'Preview',
+          items: [
+            { id: 'an-prev', label: lang === 'vi' ? 'Chạy thử' : 'Preview', icon: 'play', command: 'previewSlide', large: true, primary: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'slideshow',
+      label: t('tab.slideshow'),
+      groups: [
+        {
+          title: lang === 'vi' ? 'Chế độ trình chiếu' : 'Start Slide Show',
+          items: [
+            { id: 'play-beg', label: lang === 'vi' ? 'Từ đầu (F5)' : 'From Start (F5)', icon: 'play', command: 'startShowBeginning', large: true, primary: true },
+            { id: 'play-cur', label: lang === 'vi' ? 'Từ trang này' : 'From Current', icon: 'play', command: 'startShowCurrent', large: true },
+            { id: 'play-pres', label: lang === 'vi' ? 'Presenter View' : 'Presenter View', icon: 'columns', command: 'startPresenterView', large: true },
+            { id: 'play-dual', label: lang === 'vi' ? 'Màn hình phụ' : '2nd Monitor', icon: 'sidebar', command: 'openAudienceWindow', large: true },
+            { id: 'play-loop', label: lang === 'vi' ? 'Tự chạy (Loop)' : 'Auto Loop', icon: 'redo', command: 'toggleAutoLoop', large: true },
+          ],
+        },
+      ],
+    },
   ];
 }
 
@@ -543,7 +672,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const [fileMenuPos, setFileMenuPos] = useState({ x: 8, y: 104 });
   const [hoveredItem, setHoveredItem] = useState<{ title: string; desc?: string; shortcut?: string; x: number; y: number } | null>(null);
 
-  const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t, lang) : buildPptTabs(t);
+  const tabs = module === 'word' ? buildWordTabs(t, wordContext, lang) : module === 'excel' ? buildExcelTabs(t, lang) : buildPptTabs(t, lang);
   const accent = module === 'word' ? '#185abd' : module === 'excel' ? '#107c41' : '#c43e1c';
   const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs.find((tab) => tab.id === 'home') || tabs[1];
 
@@ -1225,7 +1354,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
             <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('exportPdf'); }}>
               <span className="cusc-file-menu-left"><FluentIcon name="pdf" size={14} /> {lang === 'vi' ? 'Xuất PDF (Export as PDF)' : 'Export as PDF...'}</span>
             </button>
-            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand(module === 'word' || module === 'excel' ? 'openPrintDialog' : 'exportPdf'); }}>
+            <button className="cusc-file-menu-item" onClick={() => { setFileMenuOpen(false); onCommand('openPrintDialog'); }}>
               <span className="cusc-file-menu-left"><FluentIcon name="print" size={14} /> {lang === 'vi' ? 'In (Print...)' : 'Print...'}</span>
               <span className="cusc-file-menu-shortcut">Ctrl+P</span>
             </button>
