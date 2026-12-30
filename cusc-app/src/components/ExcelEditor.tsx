@@ -460,6 +460,102 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
 
     const [showFormatCellsModal, setShowFormatCellsModal] = useState(false);
     const [formatCellsTab, setFormatCellsTab] = useState<'font' | 'alignment' | 'border' | 'number' | 'sort' | 'fx' | 'find' | 'page'>('font');
+    const [cellDialogDraft, setCellDialogDraft] = useState<{
+      fontFamily: string;
+      fontSize: number;
+      bold: boolean;
+      italic: boolean;
+      underline: boolean;
+      color: string;
+      bg: string;
+      align?: 'left' | 'center' | 'right';
+      wrap: boolean;
+      numberFormat: NonNullable<SheetCell['numberFormat']>;
+      borders: { top?: boolean; right?: boolean; bottom?: boolean; left?: boolean };
+      borderAction?: 'top' | 'bottom' | 'left' | 'right' | 'all' | 'outside' | 'inside' | 'none';
+      paperSize: 'A4' | 'A3' | 'Letter' | 'Legal';
+      orientation: 'portrait' | 'landscape';
+      showGridlines: boolean;
+      showHeadings: boolean;
+    } | null>(null);
+
+    const openFormatCells = (tab: 'font' | 'alignment' | 'border' | 'number' | 'sort' | 'fx' | 'find' | 'page') => {
+      const b = currentCell.borders || (currentCell.border ? { top: true, right: true, bottom: true, left: true } : {});
+      setCellDialogDraft({
+        fontFamily: currentCell.fontFamily || 'Calibri',
+        fontSize: currentCell.fontSize || 12,
+        bold: Boolean(currentCell.bold),
+        italic: Boolean(currentCell.italic),
+        underline: Boolean(currentCell.underline),
+        color: currentCell.color || '#1f1f1f',
+        bg: currentCell.bg || '#ffffff',
+        align: currentCell.align,
+        wrap: Boolean(currentCell.wrap),
+        numberFormat: currentCell.numberFormat || 'general',
+        borders: { ...b },
+        paperSize,
+        orientation: excelOrientation,
+        showGridlines,
+        showHeadings,
+      });
+      setFormatCellsTab(tab);
+      setShowFormatCellsModal(true);
+    };
+
+    const applyCellDialogDraft = () => {
+      if (!cellDialogDraft) return;
+      const d = cellDialogDraft;
+      const { minC, maxC, minR, maxR } = selectionBounds;
+      commitSheets((prev) =>
+        prev.map((s, idx) => {
+          if (idx !== activeSheetIdx) return s;
+          const nextCells = { ...s.cells };
+          for (let r = minR; r <= maxR; r++) {
+            for (let c = minC; c <= maxC; c++) {
+              const k = cellKey(COLS[c], r);
+              const cur = nextCells[k] || { raw: '' };
+              let nextB = { ...d.borders };
+              if (d.borderAction === 'outside') {
+                const prevB = cur.borders || (cur.border ? { top: true, right: true, bottom: true, left: true } : {});
+                nextB = { ...prevB };
+                if (r === minR) nextB.top = true;
+                if (r === maxR) nextB.bottom = true;
+                if (c === minC) nextB.left = true;
+                if (c === maxC) nextB.right = true;
+              } else if (d.borderAction === 'inside') {
+                const prevB = cur.borders || (cur.border ? { top: true, right: true, bottom: true, left: true } : {});
+                nextB = { ...prevB };
+                if (r > minR) nextB.top = true;
+                if (r < maxR) nextB.bottom = true;
+                if (c > minC) nextB.left = true;
+                if (c < maxC) nextB.right = true;
+              }
+              nextCells[k] = {
+                ...cur,
+                fontFamily: d.fontFamily,
+                fontSize: d.fontSize,
+                bold: d.bold,
+                italic: d.italic,
+                underline: d.underline,
+                color: d.color === '#1f1f1f' ? undefined : d.color,
+                bg: d.bg === '#ffffff' ? undefined : d.bg,
+                align: d.align,
+                wrap: d.wrap,
+                numberFormat: d.numberFormat,
+                border: false,
+                borders: nextB,
+              };
+            }
+          }
+          return { ...s, cells: nextCells };
+        })
+      );
+      setPaperSize(d.paperSize);
+      setExcelOrientation(d.orientation);
+      setShowGridlines(d.showGridlines);
+      setShowHeadings(d.showHeadings);
+      setShowFormatCellsModal(false);
+    };
     const [showFindReplaceModal, setShowFindReplaceModal] = useState(false);
     const [findText, setFindText] = useState('');
     const [replaceText, setReplaceText] = useState('');
@@ -1591,8 +1687,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         if (cmd === 'openSortDialog') {
           const p = parseRef(selectedCell);
           if (p) setSortColIdx(p.col);
-          setFormatCellsTab('sort');
-          setShowFormatCellsModal(true);
+          openFormatCells('sort');
           return;
         }
         if (cmd === 'toggleAutoFilter') {
@@ -1611,31 +1706,11 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
         if (cmd === 'toggleHeadings') return setShowHeadings((v) => !v);
         if (cmd === 'toggleShowFormulas') return setShowFormulasMode((v) => !v);
         if (cmd === 'openFxModal') return setShowFxModal(true);
-        if (cmd === 'openFxDialog') {
-          setFormatCellsTab('fx');
-          setShowFormatCellsModal(true);
-          return;
-        }
-        if (cmd === 'openFormatCellsDialog') {
-          setFormatCellsTab('font');
-          setShowFormatCellsModal(true);
-          return;
-        }
-        if (cmd === 'openNumberDialog') {
-          setFormatCellsTab('number');
-          setShowFormatCellsModal(true);
-          return;
-        }
-        if (cmd === 'openFindReplaceDialog') {
-          setFormatCellsTab('find');
-          setShowFormatCellsModal(true);
-          return;
-        }
-        if (cmd === 'openExcelPageSetupDialog') {
-          setFormatCellsTab('page');
-          setShowFormatCellsModal(true);
-          return;
-        }
+        if (cmd === 'openFxDialog') return openFormatCells('fx');
+        if (cmd === 'openFormatCellsDialog') return openFormatCells('font');
+        if (cmd === 'openNumberDialog') return openFormatCells('number');
+        if (cmd === 'openFindReplaceDialog') return openFormatCells('find');
+        if (cmd === 'openExcelPageSetupDialog') return openFormatCells('page');
         if (cmd === 'setOrientation' && (value === 'portrait' || value === 'landscape')) return setExcelOrientation(value);
         if (cmd === 'clearFormats') return updateSelectionCells({ bold: false, italic: false, underline: false, bg: undefined, color: undefined, numberFormat: 'general' });
         if (cmd === 'trimWhitespace') {
@@ -1805,8 +1880,8 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             if (k === 'u') { e.preventDefault(); updateSelectionCells({ underline: !currentCell.underline }); return; }
             if (k === 's') { e.preventDefault(); void exportXlsx(); return; }
             if (k === 'p') { e.preventDefault(); void handlePrintPreviewOpen(); return; }
-            if (k === 'f' || k === 'h') { e.preventDefault(); setFormatCellsTab('find'); setShowFormatCellsModal(true); return; }
-            if (k === '1') { e.preventDefault(); setFormatCellsTab('number'); setShowFormatCellsModal(true); return; }
+            if (k === 'f' || k === 'h') { e.preventDefault(); openFormatCells('find'); return; }
+            if (k === '1') { e.preventDefault(); openFormatCells('number'); return; }
             if (k === 'a') {
               e.preventDefault();
               setSelectedCell('A1');
@@ -2438,7 +2513,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             <button className="cusc-context-item" onClick={() => { startOrApplyFormatPainter(); setContextMenu(null); }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="paintbrush" size={14} /> {lang === 'vi' ? 'Sao chép định dạng (Format Paint)' : 'Format Paint'}</span>
             </button>
-            <button className="cusc-context-item" onClick={() => { setFormatCellsTab('number'); setShowFormatCellsModal(true); setContextMenu(null); }}>
+            <button className="cusc-context-item" onClick={() => { openFormatCells('number'); setContextMenu(null); }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="fx" size={14} /> {lang === 'vi' ? 'Định dạng ô (Format Cells...)' : 'Format Cells...'}</span><span style={{ color: '#888' }}>Ctrl+1</span>
             </button>
             <button className="cusc-context-item" onClick={() => { updateSelectionCells({ raw: '' }); setContextMenu(null); }}>
@@ -3090,9 +3165,11 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
           </div>
         )}
 
-        {showFormatCellsModal && (() => {
+        {showFormatCellsModal && cellDialogDraft && (() => {
           const rawEval = currentCell.raw ? evalFormula(currentCell.raw, activeSheet.cells) : '1234.5';
           const numSampleBase = !Number.isNaN(toNumber(rawEval)) && rawEval !== '' ? rawEval : '1234.5';
+          const d = cellDialogDraft;
+          const updDraft = (patch: Partial<typeof cellDialogDraft>) => setCellDialogDraft((prev) => (prev ? { ...prev, ...patch } : prev));
           return (
           <DraggableDialog
             title={lang === 'vi' ? `Format Cells — ${selectedCell} (Ctrl+1)` : `Format Cells — ${selectedCell} (Ctrl+1)`}
@@ -3101,9 +3178,14 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             height={440}
             onClose={() => setShowFormatCellsModal(false)}
             footer={
-              <button className="cusc-btn primary" style={{ background: '#107c41', color: '#fff' }} onClick={() => setShowFormatCellsModal(false)}>
-                OK
-              </button>
+              <>
+                <button className="cusc-btn" onClick={() => setShowFormatCellsModal(false)}>
+                  {lang === 'vi' ? 'Hủy (Cancel)' : 'Cancel'}
+                </button>
+                <button className="cusc-btn primary" style={{ background: '#107c41', color: '#fff' }} onClick={applyCellDialogDraft}>
+                  OK
+                </button>
+              </>
             }
           >
               <div className="cusc-dialog-split">
@@ -3138,7 +3220,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                         <label>
                           <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Font Family</div>
-                          <select className="cusc-select" style={{ width: '100%' }} value={currentCell.fontFamily || 'Calibri'} onChange={(e) => updateSelectionCells({ fontFamily: e.target.value })}>
+                          <select className="cusc-select" style={{ width: '100%' }} value={d.fontFamily} onChange={(e) => updDraft({ fontFamily: e.target.value })}>
                             <option value="Calibri">Calibri</option>
                             <option value="Segoe UI">Segoe UI</option>
                             <option value="Arial">Arial</option>
@@ -3149,42 +3231,42 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                         </label>
                         <label>
                           <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Font Size</div>
-                          <select className="cusc-select" style={{ width: '100%' }} value={currentCell.fontSize || 12} onChange={(e) => updateSelectionCells({ fontSize: Number(e.target.value) })}>
+                          <select className="cusc-select" style={{ width: '100%' }} value={d.fontSize} onChange={(e) => updDraft({ fontSize: Number(e.target.value) })}>
                             {[9, 10, 11, 12, 14, 16, 18, 20, 24, 28].map((sz) => <option key={sz} value={sz}>{sz} pt</option>)}
                           </select>
                         </label>
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
-                        <button className={`cusc-btn compact ${currentCell.bold ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ bold: !currentCell.bold })}><strong>B</strong> Bold</button>
-                        <button className={`cusc-btn compact ${currentCell.italic ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ italic: !currentCell.italic })}><em>I</em> Italic</button>
-                        <button className={`cusc-btn compact ${currentCell.underline ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ underline: !currentCell.underline })}><u>U</u> Underline</button>
+                        <button className={`cusc-btn compact ${d.bold ? 'active-fmt' : ''}`} onClick={() => updDraft({ bold: !d.bold })}><strong>B</strong> Bold</button>
+                        <button className={`cusc-btn compact ${d.italic ? 'active-fmt' : ''}`} onClick={() => updDraft({ italic: !d.italic })}><em>I</em> Italic</button>
+                        <button className={`cusc-btn compact ${d.underline ? 'active-fmt' : ''}`} onClick={() => updDraft({ underline: !d.underline })}><u>U</u> Underline</button>
                       </div>
                     </div>
                     <div className="cusc-dialog-section">
-                      <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Màu sắc & Mẫu chữ' : 'Colors & Font Preview'}</div>
+                      <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Màu sắc & Xem trước mẫu chữ' : 'Colors & Font Preview'}</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span>{lang === 'vi' ? 'Màu chữ:' : 'Font Color:'}</span>
-                          <input type="color" value={currentCell.color || '#1f1f1f'} onChange={(e) => updateSelectionCells({ color: e.target.value })} />
+                          <input type="color" value={d.color} onChange={(e) => updDraft({ color: e.target.value })} />
                         </label>
                         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span>{lang === 'vi' ? 'Màu nền ô:' : 'Fill Color:'}</span>
-                          <input type="color" value={currentCell.bg || '#ffffff'} onChange={(e) => updateSelectionCells({ bg: e.target.value })} />
+                          <input type="color" value={d.bg} onChange={(e) => updDraft({ bg: e.target.value })} />
                         </label>
                       </div>
                       <div
                         className="cusc-dialog-preview"
                         style={{
-                          fontFamily: currentCell.fontFamily || 'Calibri',
-                          fontSize: currentCell.fontSize || 13,
-                          fontWeight: currentCell.bold ? 700 : 400,
-                          fontStyle: currentCell.italic ? 'italic' : 'normal',
-                          textDecoration: currentCell.underline ? 'underline' : 'none',
-                          color: currentCell.color || '#1f1f1f',
-                          backgroundColor: currentCell.bg || '#ffffff',
+                          fontFamily: d.fontFamily,
+                          fontSize: d.fontSize,
+                          fontWeight: d.bold ? 700 : 400,
+                          fontStyle: d.italic ? 'italic' : 'normal',
+                          textDecoration: d.underline ? 'underline' : 'none',
+                          color: d.color,
+                          backgroundColor: d.bg,
                         }}
                       >
-                        AaBbCc 123,456 — {currentCell.fontFamily || 'Calibri'} {currentCell.fontSize || 12}pt
+                        AaBbCc 123,456 — {d.fontFamily} {d.fontSize}pt
                       </div>
                     </div>
                   </>
@@ -3194,77 +3276,63 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Căn lề & Ngắt dòng' : 'Alignment & Wrapping'}</div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       {(['left', 'center', 'right'] as const).map((al) => (
-                        <button key={al} className={`cusc-btn compact ${currentCell.align === al ? 'active-fmt' : ''}`} onClick={() => updateSelectionCells({ align: al })} style={{ flex: 1, justifyContent: 'center', textTransform: 'capitalize', gap: 6 }}>
+                        <button key={al} className={`cusc-btn compact ${d.align === al ? 'active-fmt' : ''}`} onClick={() => updDraft({ align: al })} style={{ flex: 1, justifyContent: 'center', textTransform: 'capitalize', gap: 6 }}>
                           <FluentIcon name={`align-${al}`} size={14} />
                           <span>{al}</span>
                         </button>
                       ))}
                     </div>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                      <input type="checkbox" checked={Boolean(currentCell.wrap)} onChange={(e) => updateSelectionCells({ wrap: e.target.checked })} />
+                      <input type="checkbox" checked={d.wrap} onChange={(e) => updDraft({ wrap: e.target.checked })} />
                       {lang === 'vi' ? 'Tự động xuống dòng (Wrap Text)' : 'Wrap Text'}
                     </label>
                   </div>
                 )}
                 {formatCellsTab === 'border' && (
                   <div className="cusc-dialog-section">
-                    <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Bật / Tắt đường viền ô' : 'Toggle Cell Borders'}</div>
+                    <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Bật / Tắt đường viền ô (Xem trước bên dưới)' : 'Toggle Cell Borders (Preview)'}</div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
                       {(['top', 'bottom', 'left', 'right', 'all', 'outside', 'inside', 'none'] as const).map((mode) => {
-                        const cb = currentCell.borders || (currentCell.border ? { top: true, right: true, bottom: true, left: true } : {});
+                        const cb = d.borders;
                         const isBOn =
                           (mode === 'top' && cb.top) ||
                           (mode === 'bottom' && cb.bottom) ||
                           (mode === 'left' && cb.left) ||
                           (mode === 'right' && cb.right) ||
-                          (mode === 'all' && cb.top && cb.right && cb.bottom && cb.left);
+                          (mode === 'all' && cb.top && cb.right && cb.bottom && cb.left) ||
+                          (mode === d.borderAction);
                         return (
                         <button
                           key={mode}
                           className={`cusc-btn compact ${isBOn ? 'active-fmt' : ''}`}
                           style={{ justifyContent: 'center', textTransform: 'capitalize', border: '1px solid #e2e8f0' }}
                           onClick={() => {
-                            const evt = mode;
-                            const { minC, maxC, minR, maxR } = selectionBounds;
-                            commitSheets((prev) =>
-                              prev.map((s, idx) => {
-                                if (idx !== activeSheetIdx) return s;
-                                const nextCells = { ...s.cells };
-                                for (let r = minR; r <= maxR; r++) {
-                                  for (let c = minC; c <= maxC; c++) {
-                                    const k = cellKey(COLS[c], r);
-                                    const cur = nextCells[k] || { raw: '' };
-                                    const b = { ...(cur.borders || (cur.border ? { top: true, right: true, bottom: true, left: true } : {})) };
-                                    if (evt === 'none') nextCells[k] = { ...cur, border: false, borders: {} };
-                                    else if (evt === 'all') nextCells[k] = { ...cur, border: false, borders: isBOn ? {} : { top: true, right: true, bottom: true, left: true } };
-                                    else if (evt === 'top') nextCells[k] = { ...cur, border: false, borders: { ...b, top: !b.top } };
-                                    else if (evt === 'bottom') nextCells[k] = { ...cur, border: false, borders: { ...b, bottom: !b.bottom } };
-                                    else if (evt === 'left') nextCells[k] = { ...cur, border: false, borders: { ...b, left: !b.left } };
-                                    else if (evt === 'right') nextCells[k] = { ...cur, border: false, borders: { ...b, right: !b.right } };
-                                    else if (evt === 'outside') {
-                                      if (r === minR) b.top = true;
-                                      if (r === maxR) b.bottom = true;
-                                      if (c === minC) b.left = true;
-                                      if (c === maxC) b.right = true;
-                                      nextCells[k] = { ...cur, border: false, borders: b };
-                                    } else if (evt === 'inside') {
-                                      if (r > minR) b.top = true;
-                                      if (r < maxR) b.bottom = true;
-                                      if (c > minC) b.left = true;
-                                      if (c < maxC) b.right = true;
-                                      nextCells[k] = { ...cur, border: false, borders: b };
-                                    }
-                                  }
-                                }
-                                return { ...s, cells: nextCells };
-                              })
-                            );
+                            if (mode === 'none') updDraft({ borders: {}, borderAction: 'none' });
+                            else if (mode === 'all') updDraft({ borders: isBOn ? {} : { top: true, right: true, bottom: true, left: true }, borderAction: 'all' });
+                            else if (mode === 'top') updDraft({ borders: { ...cb, top: !cb.top }, borderAction: undefined });
+                            else if (mode === 'bottom') updDraft({ borders: { ...cb, bottom: !cb.bottom }, borderAction: undefined });
+                            else if (mode === 'left') updDraft({ borders: { ...cb, left: !cb.left }, borderAction: undefined });
+                            else if (mode === 'right') updDraft({ borders: { ...cb, right: !cb.right }, borderAction: undefined });
+                            else if (mode === 'outside') updDraft({ borders: { top: true, right: true, bottom: true, left: true }, borderAction: 'outside' });
+                            else if (mode === 'inside') updDraft({ borderAction: 'inside' });
                           }}
                         >
                           {mode}
                         </button>
                         );
                       })}
+                    </div>
+                    <div
+                      className="cusc-dialog-preview"
+                      style={{
+                        marginTop: 6,
+                        borderTop: d.borders.top ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                        borderRight: d.borders.right ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                        borderBottom: d.borders.bottom ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                        borderLeft: d.borders.left ? '2px solid #1f2937' : '1px dashed #cbd5e1',
+                      }}
+                    >
+                      {lang === 'vi' ? 'Mẫu viền ô' : 'Border Preview'}
                     </div>
                   </div>
                 )}
@@ -3279,9 +3347,9 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     ].map((nf) => (
                       <button
                         key={nf.id}
-                        className={`cusc-btn compact ${(currentCell.numberFormat || 'general') === nf.id ? 'active-fmt' : ''}`}
+                        className={`cusc-btn compact ${d.numberFormat === nf.id ? 'active-fmt' : ''}`}
                         style={{ justifyContent: 'space-between', padding: '7px 10px', border: '1px solid #e2e8f0' }}
-                        onClick={() => updateSelectionCells({ numberFormat: nf.id as SheetCell['numberFormat'] })}
+                        onClick={() => updDraft({ numberFormat: nf.id as SheetCell['numberFormat'] })}
                       >
                         <span>{nf.label}</span>
                         <span style={{ color: '#64748b', fontFamily: 'Consolas, monospace' }}>{nf.sample}</span>
@@ -3449,7 +3517,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>{lang === 'vi' ? 'Khổ giấy:' : 'Paper Size:'}</div>
-                        <select className="cusc-select" style={{ width: '100%' }} value={paperSize} onChange={(e) => setPaperSize(e.target.value as typeof paperSize)}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={d.paperSize} onChange={(e) => updDraft({ paperSize: e.target.value as typeof paperSize })}>
                           <option value="A4">A4</option>
                           <option value="A3">A3</option>
                           <option value="Letter">Letter</option>
@@ -3458,7 +3526,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                       </label>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>{lang === 'vi' ? 'Hướng giấy:' : 'Orientation:'}</div>
-                        <select className="cusc-select" style={{ width: '100%' }} value={excelOrientation} onChange={(e) => setExcelOrientation(e.target.value as 'portrait' | 'landscape')}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={d.orientation} onChange={(e) => updDraft({ orientation: e.target.value as 'portrait' | 'landscape' })}>
                           <option value="portrait">{lang === 'vi' ? 'Dọc (Portrait)' : 'Portrait'}</option>
                           <option value="landscape">{lang === 'vi' ? 'Ngang (Landscape)' : 'Landscape'}</option>
                         </select>
@@ -3466,18 +3534,13 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                     </div>
                     <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <input type="checkbox" checked={showGridlines} onChange={(e) => setShowGridlines(e.target.checked)} />
+                        <input type="checkbox" checked={d.showGridlines} onChange={(e) => updDraft({ showGridlines: e.target.checked })} />
                         Gridlines
                       </label>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <input type="checkbox" checked={showHeadings} onChange={(e) => setShowHeadings(e.target.checked)} />
+                        <input type="checkbox" checked={d.showHeadings} onChange={(e) => updDraft({ showHeadings: e.target.checked })} />
                         Headings
                       </label>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                      <button className="cusc-btn compact" onClick={() => { setShowFormatCellsModal(false); void handlePrintPreviewOpen(); }}>
-                        {lang === 'vi' ? 'Mở Print Preview & Máy in...' : 'Open Print Preview & Printer...'}
-                      </button>
                     </div>
                   </div>
                 )}

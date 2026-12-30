@@ -377,6 +377,78 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showWordCountModal, setShowWordCountModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showDetailDialog, setShowDetailDialog] = useState<'font' | 'paragraph' | 'pageSetup' | null>(null);
+  const [wordDraft, setWordDraft] = useState<{
+    fontName: string;
+    fontSize: string;
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    strike: boolean;
+    foreColor: string;
+    align: 'left' | 'center' | 'right' | 'justify' | null;
+    lineSpacing: number;
+    pageSize: PaperSizeKey;
+    orientation: 'portrait' | 'landscape';
+    margins: 'normal' | 'narrow' | 'wide' | 'moderate';
+    columns: 1 | 2 | 3;
+    showPageBorder: boolean;
+  } | null>(null);
+
+  const openWordDetailDialog = (tab: 'font' | 'paragraph' | 'pageSetup') => {
+    setWordDraft({
+      fontName: document.queryCommandValue('fontName') || 'Calibri',
+      fontSize: document.queryCommandValue('fontSize') || '3',
+      bold: document.queryCommandState('bold'),
+      italic: document.queryCommandState('italic'),
+      underline: document.queryCommandState('underline'),
+      strike: document.queryCommandState('strikeThrough'),
+      foreColor: '#1f1f1f',
+      align: document.queryCommandState('justifyCenter')
+        ? 'center'
+        : document.queryCommandState('justifyRight')
+          ? 'right'
+          : document.queryCommandState('justifyFull')
+            ? 'justify'
+            : 'left',
+      lineSpacing,
+      pageSize: settings.pageSize,
+      orientation: settings.orientation,
+      margins: settings.margins,
+      columns: settings.columns,
+      showPageBorder,
+    });
+    setShowDetailDialog(tab);
+  };
+
+  const applyWordDraft = () => {
+    if (!wordDraft) return;
+    restoreSelection();
+    editorRef.current?.focus();
+    document.execCommand('fontName', false, wordDraft.fontName);
+    document.execCommand('fontSize', false, wordDraft.fontSize);
+    if (wordDraft.bold !== document.queryCommandState('bold')) document.execCommand('bold');
+    if (wordDraft.italic !== document.queryCommandState('italic')) document.execCommand('italic');
+    if (wordDraft.underline !== document.queryCommandState('underline')) document.execCommand('underline');
+    if (wordDraft.strike !== document.queryCommandState('strikeThrough')) document.execCommand('strikeThrough');
+    if (wordDraft.foreColor !== '#1f1f1f') document.execCommand('foreColor', false, wordDraft.foreColor);
+    if (wordDraft.align === 'left') document.execCommand('justifyLeft');
+    else if (wordDraft.align === 'center') document.execCommand('justifyCenter');
+    else if (wordDraft.align === 'right') document.execCommand('justifyRight');
+    else if (wordDraft.align === 'justify') document.execCommand('justifyFull');
+    setLineSpacing(wordDraft.lineSpacing);
+    setSettings((s) => ({
+      ...s,
+      pageSize: wordDraft.pageSize,
+      orientation: wordDraft.orientation,
+      margins: wordDraft.margins,
+      columns: wordDraft.columns,
+    }));
+    setShowPageBorder(wordDraft.showPageBorder);
+    detectSelectionFormat();
+    pushHistory();
+    onDirty?.();
+    setShowDetailDialog(null);
+  };
   const [printers, setPrinters] = useState<string[]>([]);
   const [selectedPrinter, setSelectedPrinter] = useState<string>('');
   const [printRangeMode, setPrintRangeMode] = useState<'all' | 'current' | 'custom'>('all');
@@ -632,13 +704,13 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           void exportDocx();
           return;
         case 'openFontDialog':
-          setShowDetailDialog('font');
+          openWordDetailDialog('font');
           return;
         case 'openParagraphDialog':
-          setShowDetailDialog('paragraph');
+          openWordDetailDialog('paragraph');
           return;
         case 'openPageSetupDialog':
-          setShowDetailDialog('pageSetup');
+          openWordDetailDialog('pageSetup');
           return;
         case 'openPrintDialog':
           refreshHeadingsAndStats();
@@ -1847,7 +1919,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         </div>
       )}
 
-      {showDetailDialog && (
+      {showDetailDialog && wordDraft && (
         <DraggableDialog
           title={lang === 'vi' ? 'Bảng điều khiển & Định dạng Word (Format & Page Setup)' : 'Word Format & Page Setup'}
           accent="word"
@@ -1855,9 +1927,14 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           height={440}
           onClose={() => setShowDetailDialog(null)}
           footer={
-            <button className="cusc-btn primary" style={{ background: '#185abd', color: '#fff' }} onClick={() => setShowDetailDialog(null)}>
-              OK
-            </button>
+            <>
+              <button className="cusc-btn" onClick={() => setShowDetailDialog(null)}>
+                {lang === 'vi' ? 'Hủy (Cancel)' : 'Cancel'}
+              </button>
+              <button className="cusc-btn primary" style={{ background: '#185abd', color: '#fff' }} onClick={applyWordDraft}>
+                OK
+              </button>
+            </>
           }
         >
             <div className="cusc-dialog-body">
@@ -1883,7 +1960,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Font</div>
-                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="Calibri" onChange={(e) => { restoreSelection(); editorRef.current?.focus(); document.execCommand('fontName', false, e.target.value); detectSelectionFormat(); }}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={wordDraft.fontName} onChange={(e) => setWordDraft((d) => (d ? { ...d, fontName: e.target.value } : d))}>
                           <option value="Calibri">Calibri</option>
                           <option value="Segoe UI">Segoe UI</option>
                           <option value="Times New Roman">Times New Roman</option>
@@ -1894,7 +1971,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       </label>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>Size</div>
-                        <select className="cusc-select" style={{ width: '100%' }} defaultValue="3" onChange={(e) => { restoreSelection(); editorRef.current?.focus(); document.execCommand('fontSize', false, e.target.value); detectSelectionFormat(); }}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={wordDraft.fontSize} onChange={(e) => setWordDraft((d) => (d ? { ...d, fontSize: e.target.value } : d))}>
                           <option value="1">8 pt</option>
                           <option value="2">10 pt</option>
                           <option value="3">12 pt</option>
@@ -1907,19 +1984,29 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                     </div>
                   </div>
                   <div className="cusc-dialog-section">
-                    <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Kiểu chữ & Hiệu ứng' : 'Style & Effects'}</div>
+                    <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Kiểu chữ & Xem trước' : 'Style & Preview'}</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      <button className={`cusc-btn compact ${document.queryCommandState('bold') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('bold'); detectSelectionFormat(); }}><strong>Bold</strong></button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('italic') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('italic'); detectSelectionFormat(); }}><em>Italic</em></button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('underline') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('underline'); detectSelectionFormat(); }}><u>Underline</u></button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('strikeThrough') ? 'active-fmt' : ''}`} onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('strikeThrough'); detectSelectionFormat(); }}><s>Strike</s></button>
-                      <button className="cusc-btn compact" onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('superscript'); }}>X²</button>
-                      <button className="cusc-btn compact" onClick={() => { restoreSelection(); editorRef.current?.focus(); document.execCommand('subscript'); }}>X₂</button>
+                      <button className={`cusc-btn compact ${wordDraft.bold ? 'active-fmt' : ''}`} onClick={() => setWordDraft((d) => (d ? { ...d, bold: !d.bold } : d))}><strong>Bold</strong></button>
+                      <button className={`cusc-btn compact ${wordDraft.italic ? 'active-fmt' : ''}`} onClick={() => setWordDraft((d) => (d ? { ...d, italic: !d.italic } : d))}><em>Italic</em></button>
+                      <button className={`cusc-btn compact ${wordDraft.underline ? 'active-fmt' : ''}`} onClick={() => setWordDraft((d) => (d ? { ...d, underline: !d.underline } : d))}><u>Underline</u></button>
+                      <button className={`cusc-btn compact ${wordDraft.strike ? 'active-fmt' : ''}`} onClick={() => setWordDraft((d) => (d ? { ...d, strike: !d.strike } : d))}><s>Strike</s></button>
                     </div>
                     <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
                       <span>{lang === 'vi' ? 'Màu chữ (Font Color):' : 'Font Color:'}</span>
-                      <input type="color" defaultValue="#1f1f1f" onChange={(e) => { restoreSelection(); editorRef.current?.focus(); document.execCommand('foreColor', false, e.target.value); }} />
+                      <input type="color" value={wordDraft.foreColor} onChange={(e) => setWordDraft((d) => (d ? { ...d, foreColor: e.target.value } : d))} />
                     </label>
+                    <div
+                      className="cusc-dialog-preview"
+                      style={{
+                        fontFamily: wordDraft.fontName,
+                        fontWeight: wordDraft.bold ? 700 : 400,
+                        fontStyle: wordDraft.italic ? 'italic' : 'normal',
+                        textDecoration: `${wordDraft.underline ? 'underline' : ''} ${wordDraft.strike ? 'line-through' : ''}`.trim() || 'none',
+                        color: wordDraft.foreColor,
+                      }}
+                    >
+                      AaBbCc — {wordDraft.fontName}
+                    </div>
                   </div>
                 </>
               )}
@@ -1928,26 +2015,18 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   <div className="cusc-dialog-section">
                     <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Căn lề & Giãn dòng' : 'Alignment & Spacing'}</div>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button className={`cusc-btn compact ${document.queryCommandState('justifyLeft') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyLeft'); detectSelectionFormat(); }}>Left</button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('justifyCenter') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyCenter'); detectSelectionFormat(); }}>Center</button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('justifyRight') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyRight'); detectSelectionFormat(); }}>Right</button>
-                      <button className={`cusc-btn compact ${document.queryCommandState('justifyFull') ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('justifyFull'); detectSelectionFormat(); }}>Justify</button>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                      {[1.0, 1.15, 1.5, 2.0].map((sp) => (
-                        <button key={sp} className={`cusc-btn compact ${lineSpacing === sp ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => setLineSpacing(sp)}>
-                          {sp}x
+                      {(['left', 'center', 'right', 'justify'] as const).map((al) => (
+                        <button key={al} className={`cusc-btn compact ${wordDraft.align === al ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center', textTransform: 'capitalize' }} onClick={() => setWordDraft((d) => (d ? { ...d, align: al } : d))}>
+                          {al}
                         </button>
                       ))}
                     </div>
-                  </div>
-                  <div className="cusc-dialog-section">
-                    <div className="cusc-dialog-section-title">{lang === 'vi' ? 'Thụt lề & Danh sách' : 'Indentation & Lists'}</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                      <button className="cusc-btn compact" style={{ justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('indent'); }}>Increase Indent</button>
-                      <button className="cusc-btn compact" style={{ justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('outdent'); }}>Decrease Indent</button>
-                      <button className="cusc-btn compact" style={{ justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('insertUnorderedList'); }}>Bullets</button>
-                      <button className="cusc-btn compact" style={{ justifyContent: 'center' }} onClick={() => { editorRef.current?.focus(); document.execCommand('insertOrderedList'); }}>Numbering</button>
+                    <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                      {[1.0, 1.15, 1.5, 2.0].map((sp) => (
+                        <button key={sp} className={`cusc-btn compact ${wordDraft.lineSpacing === sp ? 'active-fmt' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => setWordDraft((d) => (d ? { ...d, lineSpacing: sp } : d))}>
+                          {sp}x
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </>
@@ -1959,7 +2038,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>{lang === 'vi' ? 'Khổ giấy:' : 'Paper Size:'}</div>
-                        <select className="cusc-select" style={{ width: '100%' }} value={settings.pageSize} onChange={(e) => setSettings((s) => ({ ...s, pageSize: e.target.value as PaperSizeKey }))}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={wordDraft.pageSize} onChange={(e) => setWordDraft((d) => (d ? { ...d, pageSize: e.target.value as PaperSizeKey } : d))}>
                           <option value="A4">A4</option>
                           <option value="A3">A3</option>
                           <option value="A5">A5</option>
@@ -1971,7 +2050,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       </label>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>{lang === 'vi' ? 'Hướng giấy:' : 'Orientation:'}</div>
-                        <select className="cusc-select" style={{ width: '100%' }} value={settings.orientation} onChange={(e) => setSettings((s) => ({ ...s, orientation: e.target.value as 'portrait' | 'landscape' }))}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={wordDraft.orientation} onChange={(e) => setWordDraft((d) => (d ? { ...d, orientation: e.target.value as 'portrait' | 'landscape' } : d))}>
                           <option value="portrait">{lang === 'vi' ? 'Dọc (Portrait)' : 'Portrait'}</option>
                           <option value="landscape">{lang === 'vi' ? 'Ngang (Landscape)' : 'Landscape'}</option>
                         </select>
@@ -1983,7 +2062,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>{lang === 'vi' ? 'Lề trang:' : 'Margins:'}</div>
-                        <select className="cusc-select" style={{ width: '100%' }} value={settings.margins} onChange={(e) => setSettings((s) => ({ ...s, margins: e.target.value as 'normal' | 'narrow' | 'wide' | 'moderate' }))}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={wordDraft.margins} onChange={(e) => setWordDraft((d) => (d ? { ...d, margins: e.target.value as 'normal' | 'narrow' | 'wide' | 'moderate' } : d))}>
                           <option value="normal">Normal</option>
                           <option value="narrow">Narrow</option>
                           <option value="moderate">Moderate</option>
@@ -1992,7 +2071,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       </label>
                       <label>
                         <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 3 }}>{lang === 'vi' ? 'Số cột:' : 'Columns:'}</div>
-                        <select className="cusc-select" style={{ width: '100%' }} value={settings.columns} onChange={(e) => setSettings((s) => ({ ...s, columns: Number(e.target.value) as 1 | 2 | 3 }))}>
+                        <select className="cusc-select" style={{ width: '100%' }} value={wordDraft.columns} onChange={(e) => setWordDraft((d) => (d ? { ...d, columns: Number(e.target.value) as 1 | 2 | 3 } : d))}>
                           <option value={1}>1 Column</option>
                           <option value={2}>2 Columns</option>
                           <option value={3}>3 Columns</option>
@@ -2000,7 +2079,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       </label>
                     </div>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                      <input type="checkbox" checked={showPageBorder} onChange={(e) => setShowPageBorder(e.target.checked)} />
+                      <input type="checkbox" checked={wordDraft.showPageBorder} onChange={(e) => setWordDraft((d) => (d ? { ...d, showPageBorder: e.target.checked } : d))} />
                       {lang === 'vi' ? 'Hiển thị viền trang (Page Border)' : 'Show Page Border'}
                     </label>
                   </div>
