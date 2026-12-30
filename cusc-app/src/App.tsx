@@ -113,6 +113,8 @@ export const App: React.FC = () => {
   const wordRefs = useRef<Record<string, WordEditorHandle | null>>({});
   const excelRefs = useRef<Record<string, ExcelEditorHandle | null>>({});
   const pptRefs = useRef<Record<string, PowerPointEditorHandle | null>>({});
+  const docTabBarRef = useRef<HTMLDivElement>(null);
+  const [showTabListMenu, setShowTabListMenu] = useState(false);
 
   useEffect(() => {
     return onNativeWindowState((max) => setIsWinMaximized(max));
@@ -408,58 +410,132 @@ export const App: React.FC = () => {
       </header>
 
       {/* WPS-Style Multi-Document Tab Bar */}
-      <div className="cusc-doctabs">
+      <div style={{ display: 'flex', alignItems: 'flex-end', background: '#e9e9e9', borderBottom: '1px solid #d6d6d6', flexShrink: 0, position: 'relative' }}>
         <div
-          className={`cusc-doctab ${activeId === 'home' ? 'active' : ''}`}
-          title={t('app.hub')}
-          onClick={() => setActiveId('home')}
-          style={{ padding: '0 10px' }}
-        >
-          <span style={{ fontSize: 15, lineHeight: 1 }}>🏠</span>
-        </div>
-        {tabs.map((tab) => (
-          <div
-            key={tab.id}
-            className={`cusc-doctab ${activeId === tab.id ? 'active' : ''}`}
-            onClick={() => {
-              setActiveId(tab.id);
-              setActiveRibbonTab('home');
-            }}
-          >
-            {tab.module === 'word' && <WordBadgeIcon size={14} />}
-            {tab.module === 'excel' && <ExcelBadgeIcon size={14} />}
-            {tab.module === 'powerpoint' && <PowerPointBadgeIcon size={14} />}
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {tab.title}
-              {tab.dirty ? ' *' : ''}
-            </span>
-            <button className="cusc-doctab-close" title="Close tab" onClick={(e) => closeTab(tab.id, e)}>
-              ×
-            </button>
-          </div>
-        ))}
-        <button
-          className="cusc-doctab-add"
-          title={
-            currentModule === 'excel'
-              ? lang === 'vi' ? 'Bảng tính mới (.xlsx)' : 'New Spreadsheet (.xlsx)'
-              : currentModule === 'powerpoint'
-                ? lang === 'vi' ? 'Trình chiếu mới (.pptx)' : 'New Presentation (.pptx)'
-                : t('app.newDoc')
-          }
-          onClick={() => {
-            if (currentModule === 'excel') createDocTab('excel');
-            else if (currentModule === 'powerpoint') createDocTab('powerpoint');
-            else setShowNewTemplateModal(true);
+          ref={docTabBarRef}
+          className="cusc-doctabs"
+          style={{ flex: 1, borderBottom: 'none' }}
+          onWheel={(e) => {
+            if (e.deltaY !== 0 && docTabBarRef.current) {
+              docTabBarRef.current.scrollLeft += e.deltaY;
+              e.preventDefault();
+            }
           }}
         >
-          <FluentIcon name="plus" size={13} />{' '}
-          {currentModule === 'excel'
-            ? lang === 'vi' ? 'Bảng tính mới' : 'New XLS'
-            : currentModule === 'powerpoint'
-              ? lang === 'vi' ? 'Slide mới' : 'New PPT'
-              : t('app.newDoc')}
-        </button>
+          <div
+            className={`cusc-doctab ${activeId === 'home' ? 'active' : ''}`}
+            title={t('app.hub')}
+            onClick={() => setActiveId('home')}
+            style={{ flex: '0 0 auto', minWidth: 'auto', padding: '0 10px' }}
+          >
+            <span style={{ fontSize: 15, lineHeight: 1 }}>🏠</span>
+          </div>
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              className={`cusc-doctab ${activeId === tab.id ? 'active' : ''}`}
+              title={tab.title}
+              onClick={() => {
+                setActiveId(tab.id);
+                setActiveRibbonTab('home');
+              }}
+            >
+              <span style={{ flexShrink: 0, display: 'inline-flex' }}>
+                {tab.module === 'word' && <WordBadgeIcon size={14} />}
+                {tab.module === 'excel' && <ExcelBadgeIcon size={14} />}
+                {tab.module === 'powerpoint' && <PowerPointBadgeIcon size={14} />}
+              </span>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {tab.title}
+                {tab.dirty ? ' *' : ''}
+              </span>
+              <button className="cusc-doctab-close" style={{ flexShrink: 0 }} title="Close tab" onClick={(e) => closeTab(tab.id, e)}>
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            className="cusc-doctab-add"
+            style={{ flexShrink: 0 }}
+            title={
+              currentModule === 'excel'
+                ? lang === 'vi' ? 'Bảng tính mới (.xlsx)' : 'New Spreadsheet (.xlsx)'
+                : currentModule === 'powerpoint'
+                  ? lang === 'vi' ? 'Trình chiếu mới (.pptx)' : 'New Presentation (.pptx)'
+                  : t('app.newDoc')
+            }
+            onClick={() => {
+              if (currentModule === 'excel') createDocTab('excel');
+              else if (currentModule === 'powerpoint') createDocTab('powerpoint');
+              else setShowNewTemplateModal(true);
+            }}
+          >
+            <FluentIcon name="plus" size={13} />{' '}
+            {currentModule === 'excel'
+              ? lang === 'vi' ? 'Bảng tính mới' : 'New XLS'
+              : currentModule === 'powerpoint'
+                ? lang === 'vi' ? 'Slide mới' : 'New PPT'
+                : t('app.newDoc')}
+          </button>
+        </div>
+        {tabs.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 3px', flexShrink: 0 }}>
+            <button
+              type="button"
+              className="cusc-doctab-add"
+              style={{ marginBottom: 0, padding: '0 5px' }}
+              title={lang === 'vi' ? 'Cuộn tab sang trái' : 'Scroll tabs left'}
+              onClick={() => docTabBarRef.current?.scrollBy({ left: -160, behavior: 'smooth' })}
+            >
+              ◀
+            </button>
+            <button
+              type="button"
+              className="cusc-doctab-add"
+              style={{ marginBottom: 0, padding: '0 5px' }}
+              title={lang === 'vi' ? 'Cuộn tab sang phải' : 'Scroll tabs right'}
+              onClick={() => docTabBarRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}
+            >
+              ▶
+            </button>
+            <button
+              type="button"
+              className="cusc-doctab-add"
+              style={{ marginBottom: 0, padding: '0 6px' }}
+              title={lang === 'vi' ? `Xem tất cả tab (${tabs.length})` : `All Open Tabs (${tabs.length})`}
+              onClick={() => setShowTabListMenu((v) => !v)}
+              onBlur={() => setTimeout(() => setShowTabListMenu(false), 180)}
+            >
+              ▾
+            </button>
+          </div>
+        )}
+        {showTabListMenu && (
+          <div
+            className="cusc-border-menu"
+            style={{ right: 8, left: 'auto', top: 34, minWidth: 220, maxHeight: 300, overflowY: 'auto' }}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className="cusc-border-menu-item"
+                style={activeId === tab.id ? { background: '#eef4fc', fontWeight: 700 } : undefined}
+                onClick={() => {
+                  setActiveId(tab.id);
+                  setActiveRibbonTab('home');
+                  setShowTabListMenu(false);
+                }}
+              >
+                {tab.module === 'word' && <WordBadgeIcon size={14} />}
+                {tab.module === 'excel' && <ExcelBadgeIcon size={14} />}
+                {tab.module === 'powerpoint' && <PowerPointBadgeIcon size={14} />}
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tab.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {currentTab && (

@@ -151,6 +151,13 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
       }
     };
 
+    useEffect(() => {
+      if (initialHtml && editorRef.current) {
+        editorRef.current.innerHTML = initialHtml;
+        refreshHeadingsAndStats();
+      }
+    }, []);
+
     const restoreSelection = () => {
       editorRef.current?.focus();
       if (savedRangeRef.current) {
