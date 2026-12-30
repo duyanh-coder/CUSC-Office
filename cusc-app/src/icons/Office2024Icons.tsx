@@ -157,6 +157,72 @@ export const FluentIcon: React.FC<{ name: string; size?: number }> = ({ name, si
       return <svg {...props}><rect x="3" y="3" width="18" height="18" rx="2" /><rect x="7" y="7" width="10" height="10" strokeDasharray="2 2" /></svg>;
     case 'omega':
       return <svg {...props}><path d="M3 19h5v-2a6 6 0 1 1 8 0v2h5" /></svg>;
+    case 'filter':
+      return <svg {...props}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>;
+    case 'filter-clear':
+      return <svg {...props}><path d="M13.013 3H2l8 9.46V19l4 2v-8.54l.9-1.055" /><path d="m22 3-5 5" /><path d="m17 3 5 5" /></svg>;
+    case 'sort-asc':
+      return <svg {...props}><path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="M14 4h7l-7 8h7" /><path d="M14 20l3-5 3 5" /></svg>;
+    case 'sort-desc':
+      return <svg {...props}><path d="m3 8 4-4 4 4" /><path d="M7 4v16" /><path d="M14 4h7l-7 8h7" /><path d="M14 20l3-5 3 5" /></svg>;
+    case 'sort-custom':
+      return <svg {...props}><path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="m21 8-4-4-4 4" /><path d="M17 4v16" /></svg>;
+    case 'chart-bar':
+      return <svg {...props}><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /><line x1="3" y1="20" x2="21" y2="20" /></svg>;
+    case 'sheet-add':
+      return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="12" y1="12" x2="12" y2="18" /><line x1="9" y1="15" x2="15" y2="15" /></svg>;
+    case 'sheet-dup':
+      return <svg {...props}><rect x="8" y="8" width="12" height="14" rx="2" /><path d="M16 8V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2" /></svg>;
+    case 'sheet-del':
+      return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="9.5" y1="12.5" x2="14.5" y2="17.5" /><line x1="14.5" y1="12.5" x2="9.5" y2="17.5" /></svg>;
+    case 'row-add':
+      return <svg {...props}><rect x="3" y="4" width="18" height="6" rx="1" /><path d="M12 14v6" /><path d="M9 17h6" /></svg>;
+    case 'row-del':
+      return <svg {...props}><rect x="3" y="4" width="18" height="6" rx="1" /><path d="m9.5 14.5 5 5" /><path d="m14.5 14.5-5 5" /></svg>;
+    case 'col-add':
+      return <svg {...props}><rect x="4" y="3" width="6" height="18" rx="1" /><path d="M17 9v6" /><path d="M14 12h6" /></svg>;
+    case 'col-del':
+      return <svg {...props}><rect x="4" y="3" width="6" height="18" rx="1" /><path d="m14.5 9.5 5 5" /><path d="m19.5 9.5-5 5" /></svg>;
+    case 'freeze':
+      return <svg {...props}><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><path d="M7 6h10" strokeWidth="2.4" /></svg>;
+    case 'print-area':
+      return <svg {...props}><rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 2" /><rect x="7" y="7" width="10" height="10" /></svg>;
+    case 'print-preview':
+      return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7" /><circle cx="17" cy="17" r="3" /><path d="m21 21-1.8-1.8" /></svg>;
+    case 'dedup':
+      return <svg {...props}><rect x="3" y="4" width="12" height="5" rx="1" /><rect x="3" y="12" width="12" height="5" rx="1" strokeDasharray="2 2" /><path d="m18 11 4 4" /><path d="m22 11-4 4" /></svg>;
+    case 'trim':
+      return <svg {...props}><path d="M4 7h16" /><path d="M6 12h12" /><path d="M9 17h6" /></svg>;
+    case 'clear-cell':
+      return <svg {...props}><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>;
+    case 'fx':
+      return <svg {...props}><path d="M8 20c1.5 0 2.5-1 3-3l2-10c.5-2 1.5-3 3-3" /><path d="M8 11h6" /><path d="m15 14 5 6" /><path d="m20 14-5 6" /></svg>;
+    case 'fn-avg':
+      return <svg {...props}><line x1="6" y1="6" x2="18" y2="6" /><path d="m7 18 10-9" /><path d="m7 9 10 9" /></svg>;
+    case 'fn-min':
+      return <svg {...props}><path d="M12 4v14" /><path d="m6 13 6 6 6-6" /><line x1="5" y1="21" x2="19" y2="21" /></svg>;
+    case 'fn-max':
+      return <svg {...props}><path d="M12 20V6" /><path d="m6 11 6-6 6 6" /><line x1="5" y1="3" x2="19" y2="3" /></svg>;
+    case 'fn-count':
+      return <svg {...props}><line x1="4" y1="9" x2="20" y2="9" /><line x1="4" y1="15" x2="20" y2="15" /><line x1="10" y1="3" x2="8" y2="21" /><line x1="16" y1="3" x2="14" y2="21" /></svg>;
+    case 'fn-if':
+      return <svg {...props}><path d="M6 4v16" /><path d="M18 4l-6 8 6 8" /><circle cx="12" cy="12" r="1.5" /></svg>;
+    case 'fn-round':
+      return <svg {...props}><path d="M4 10c2-2 4-2 6 0s4 2 6 0 2-1 4 0" /><path d="M4 16c2-2 4-2 6 0s4 2 6 0 2-1 4 0" /></svg>;
+    case 'fn-abs':
+      return <svg {...props}><line x1="6" y1="4" x2="6" y2="20" /><line x1="18" y1="4" x2="18" y2="20" /><path d="m9 9 6 6" /><path d="m15 9-6 6" /></svg>;
+    case 'fn-sqrt':
+      return <svg {...props}><path d="M3 13h3l3 7 4-15h8" /></svg>;
+    case 'resize-col':
+      return <svg {...props}><line x1="12" y1="3" x2="12" y2="21" /><path d="m8 8-4 4 4 4" /><path d="m16 8 4 4-4 4" /><line x1="4" y1="12" x2="20" y2="12" /></svg>;
+    case 'resize-row':
+      return <svg {...props}><line x1="3" y1="12" x2="21" y2="12" /><path d="m8 8 4-4 4 4" /><path d="m8 16 4 4 4-4" /><line x1="12" y1="4" x2="12" y2="20" /></svg>;
+    case 'autofit':
+      return <svg {...props}><path d="m15 3 6 6-6 6" /><path d="m9 21-6-6 6-6" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" /></svg>;
+    case 'values':
+      return <svg {...props}><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></svg>;
+    case 'comment-del':
+      return <svg {...props}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="m9.5 8.5 5 5" /><path d="m14.5 8.5-5 5" /></svg>;
     default:
       return <svg {...props}><rect x="4" y="4" width="16" height="16" rx="3" /></svg>;
   }

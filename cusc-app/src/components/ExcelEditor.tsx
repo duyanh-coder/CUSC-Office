@@ -1,6 +1,7 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { ExcelUiState, Lang, SheetCell, SheetData } from '../types';
+import { FluentIcon } from '../icons/Office2024Icons';
 import { isNativeDesktop, nativeExportPdf, nativeGetPrinters, nativeOpenFile, nativePrintSystem, nativePrintWithSettings, nativeSaveFile } from '../utils/nativeBridge';
 
 export interface ExcelEditorHandle {
@@ -2376,28 +2377,28 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
             onClick={(e) => e.stopPropagation()}
           >
             <button className="cusc-context-item" onClick={() => { copySelectionToClipboard(true); setContextMenu(null); }}>
-              <span>✂ {lang === 'vi' ? 'Cắt (Cut)' : 'Cut'}</span><span style={{ color: '#888' }}>Ctrl+X</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="cut" size={14} /> {lang === 'vi' ? 'Cắt (Cut)' : 'Cut'}</span><span style={{ color: '#888' }}>Ctrl+X</span>
             </button>
             <button className="cusc-context-item" onClick={() => { copySelectionToClipboard(false); setContextMenu(null); }}>
-              <span>📋 {lang === 'vi' ? 'Sao chép (Copy)' : 'Copy'}</span><span style={{ color: '#888' }}>Ctrl+C</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="copy" size={14} /> {lang === 'vi' ? 'Sao chép (Copy)' : 'Copy'}</span><span style={{ color: '#888' }}>Ctrl+C</span>
             </button>
             <button className="cusc-context-item" onClick={() => { void pasteFromClipboard(false); setContextMenu(null); }}>
-              <span>📥 {lang === 'vi' ? 'Dán (Paste)' : 'Paste'}</span><span style={{ color: '#888' }}>Ctrl+V</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="paste" size={14} /> {lang === 'vi' ? 'Dán (Paste)' : 'Paste'}</span><span style={{ color: '#888' }}>Ctrl+V</span>
             </button>
             {contextMenu.target === 'cell' && (
               <button className="cusc-context-item" onClick={() => { void pasteFromClipboard(true); setContextMenu(null); }}>
-                <span>🔢 {lang === 'vi' ? 'Chỉ dán giá trị (Paste Values)' : 'Paste Values Only'}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="values" size={14} /> {lang === 'vi' ? 'Chỉ dán giá trị (Paste Values)' : 'Paste Values Only'}</span>
               </button>
             )}
             <div className="cusc-context-sep" />
             <button className="cusc-context-item" onClick={() => { startOrApplyFormatPainter(); setContextMenu(null); }}>
-              <span>🖌 {lang === 'vi' ? 'Sao chép định dạng (Format Painter)' : 'Format Painter'}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="paintbrush" size={14} /> {lang === 'vi' ? 'Sao chép định dạng (Format Paint)' : 'Format Paint'}</span>
             </button>
             <button className="cusc-context-item" onClick={() => { updateSelectionCells({ raw: '' }); setContextMenu(null); }}>
-              <span>⌫ {lang === 'vi' ? 'Xóa nội dung (Clear Contents)' : 'Clear Contents'}</span><span style={{ color: '#888' }}>Del</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="clear-cell" size={14} /> {lang === 'vi' ? 'Xóa nội dung (Clear Contents)' : 'Clear Contents'}</span><span style={{ color: '#888' }}>Del</span>
             </button>
             <button className="cusc-context-item" onClick={() => { updateSelectionCells({ bold: false, italic: false, underline: false, bg: undefined, color: undefined, border: false, borders: {}, numberFormat: 'general' }); setContextMenu(null); }}>
-              <span>🧹 {lang === 'vi' ? 'Xóa định dạng (Clear Formats)' : 'Clear Formats'}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="eraser" size={14} /> {lang === 'vi' ? 'Xóa định dạng (Clear Formats)' : 'Clear Formats'}</span>
             </button>
             <div className="cusc-context-sep" />
             {contextMenu.target === 'col' && contextMenu.colIdx !== undefined && (
@@ -2417,7 +2418,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   }));
                   setContextMenu(null);
                 }}>
-                  <span>➕ {lang === 'vi' ? 'Chèn cột (Insert Column)' : 'Insert Column'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="col-add" size={14} /> {lang === 'vi' ? 'Chèn cột (Insert Column)' : 'Insert Column'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => {
                   const ci = contextMenu.colIdx!;
@@ -2434,7 +2435,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   }));
                   setContextMenu(null);
                 }}>
-                  <span>➖ {lang === 'vi' ? 'Xóa cột (Delete Column)' : 'Delete Column'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="col-del" size={14} /> {lang === 'vi' ? 'Xóa cột (Delete Column)' : 'Delete Column'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => {
                   const ci = contextMenu.colIdx!;
@@ -2453,10 +2454,10 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   }
                   setContextMenu(null);
                 }}>
-                  <span>↔ {lang === 'vi' ? 'Độ rộng cột (Column Width)...' : 'Column Width...'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="resize-col" size={14} /> {lang === 'vi' ? 'Độ rộng cột (Column Width)...' : 'Column Width...'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => { autoFitColumn(contextMenu.colIdx!); setContextMenu(null); }}>
-                  <span>⇿ {lang === 'vi' ? 'Tự động vừa nội dung (AutoFit)' : 'AutoFit Column Width'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="autofit" size={14} /> {lang === 'vi' ? 'Tự động vừa nội dung (AutoFit)' : 'AutoFit Column Width'}</span>
                 </button>
               </>
             )}
@@ -2477,7 +2478,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   }));
                   setContextMenu(null);
                 }}>
-                  <span>➕ {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="row-add" size={14} /> {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => {
                   const rn = contextMenu.rowNum!;
@@ -2494,7 +2495,7 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   }));
                   setContextMenu(null);
                 }}>
-                  <span>➖ {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="row-del" size={14} /> {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => {
                   const rn = contextMenu.rowNum!;
@@ -2513,23 +2514,23 @@ export const ExcelEditor = React.forwardRef<ExcelEditorHandle, ExcelEditorProps>
                   }
                   setContextMenu(null);
                 }}>
-                  <span>↕ {lang === 'vi' ? 'Chiều cao dòng (Row Height)...' : 'Row Height...'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="resize-row" size={14} /> {lang === 'vi' ? 'Chiều cao dòng (Row Height)...' : 'Row Height...'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => { autoFitRow(contextMenu.rowNum!); setContextMenu(null); }}>
-                  <span>⇕ {lang === 'vi' ? 'Tự động vừa nội dung (AutoFit)' : 'AutoFit Row Height'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="autofit" size={14} /> {lang === 'vi' ? 'Tự động vừa nội dung (AutoFit)' : 'AutoFit Row Height'}</span>
                 </button>
               </>
             )}
             {contextMenu.target === 'cell' && (
               <>
                 <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP) return; if (refP.row >= p.row) nextCells[cellKey(COLS[refP.col], refP.row + 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
-                  <span>➕ {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="row-add" size={14} /> {lang === 'vi' ? 'Chèn dòng (Insert Row)' : 'Insert Row'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => { const p = parseRef(selectedCell); if (p) { commitSheets((prev) => prev.map((s, idx) => { if (idx !== activeSheetIdx) return s; const nextCells: Record<string, SheetCell> = {}; Object.entries(s.cells).forEach(([k, v]) => { const refP = parseRef(k); if (!refP || refP.row === p.row) return; if (refP.row > p.row) nextCells[cellKey(COLS[refP.col], refP.row - 1)] = v; else nextCells[k] = v; }); return { ...s, cells: nextCells }; })); } setContextMenu(null); }}>
-                  <span>➖ {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="row-del" size={14} /> {lang === 'vi' ? 'Xóa dòng (Delete Row)' : 'Delete Row'}</span>
                 </button>
                 <button className="cusc-context-item" onClick={() => { const note = window.prompt(lang === 'vi' ? 'Ghi chú cho ô này:' : 'Cell Note:', currentCell.note || ''); if (note !== null) updateSingleCell(selectedCell, { note }); setContextMenu(null); }}>
-                  <span>💬 {lang === 'vi' ? 'Thêm / Sửa ghi chú (Cell Note)' : 'Insert / Edit Note'}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FluentIcon name="comment" size={14} /> {lang === 'vi' ? 'Thêm / Sửa ghi chú (Cell Note)' : 'Insert / Edit Note'}</span>
                 </button>
               </>
             )}
