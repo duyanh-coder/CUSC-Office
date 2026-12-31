@@ -184,7 +184,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     showNavPane: false,
     showHeaderFooter: true,
     differentFirstPage: false,
-    pageNumberFormat: 'page_x_of_y',
+    pageNumberFormat: 'none',
     pageNumberPosition: 'bottom-right',
     showPageGuides: true,
     viewMode: 'print',
@@ -202,6 +202,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [imgMixer, setImgMixer] = useState({ brightness: 0, contrast: 0, saturate: 0 });
   const [showCustomPaperModal, setShowCustomPaperModal] = useState(false);
   const [showHeaderFooterModal, setShowHeaderFooterModal] = useState(false);
+  const [editingHF, setEditingHF] = useState<'none' | 'header' | 'footer'>('none');
+  const [editingHFPage, setEditingHFPage] = useState(1);
   const [headerText, setHeaderText] = useState('');
   const [footerText, setFooterText] = useState('');
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -1327,6 +1329,15 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         <div ref={scrollWrapRef} className="cusc-word-scroll" style={{ background: isReadMode ? '#2b2b2b' : undefined }}>
           <div
             className={`cusc-word-page-wrap ${settings.viewMode === 'web' ? 'view-web' : ''}`}
+            onDoubleClick={(e) => {
+              if (editingHF !== 'none') {
+                const target = e.target as HTMLElement;
+                if (!target.closest('.cusc-hf-zone')) {
+                  setEditingHF('none');
+                  setTimeout(() => editorRef.current?.focus(), 0);
+                }
+              }
+            }}
             style={{
               width: settings.viewMode === 'web' ? '100%' : pageWidth,
               minHeight: settings.viewMode === 'print' ? pageMinHeight : undefined,
@@ -1358,6 +1369,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   <React.Fragment key={`pg-chrome-${pageNum}`}>
                     {/* Opaque Header Zone */}
                     <div
+                      className="cusc-hf-zone"
                       style={{
                         position: 'absolute',
                         top: pageTop,
@@ -1369,23 +1381,101 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                         display: 'flex',
                         alignItems: 'flex-end',
                         justifyContent: settings.pageNumberPosition === 'top-right' ? 'space-between' : 'flex-start',
+                        gap: 8,
                         fontSize: 11,
-                        color: '#6b7280',
-                        borderBottom: settings.showHeaderFooter && (headerText || (settings.pageNumberPosition === 'top-right' && numLabel)) ? '1px solid #ececec' : 'none',
-                        cursor: 'pointer',
-                        zIndex: 4,
+                        color: editingHF !== 'none' ? '#1e293b' : '#6b7280',
+                        borderBottom: editingHF !== 'none' ? '1.5px dashed #2b579a' : 'none',
+                        cursor: editingHF === 'header' ? 'text' : 'default',
+                        zIndex: 5,
                       }}
-                      title={lang === 'vi' ? 'Nhấp để chỉnh Header / Số trang' : 'Click to edit Header / Page Number'}
-                      onClick={() => setShowHeaderFooterModal(true)}
+                      title={lang === 'vi' ? 'Nhấp đúp để chỉnh Đầu trang (Header)' : 'Double-click to edit Header'}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setSettings((s) => ({ ...s, showHeaderFooter: true }));
+                        setEditingHF('header');
+                        setEditingHFPage(pageNum);
+                      }}
                     >
-                      {settings.showHeaderFooter && !hideOnFirst && <span>{headerText}</span>}
-                      {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'top-right' && numLabel && (
-                        <strong>{numLabel}</strong>
+                      {editingHF !== 'none' && pageNum === editingHFPage && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            left: 12,
+                            bottom: -18,
+                            background: '#2b579a',
+                            color: '#fff',
+                            fontSize: 10,
+                            fontWeight: 600,
+                            padding: '1px 7px',
+                            borderRadius: '0 0 4px 4px',
+                            pointerEvents: 'none',
+                            letterSpacing: 0.2,
+                          }}
+                        >
+                          {lang === 'vi' ? 'Đầu trang (Header)' : 'Header'}
+                        </span>
+                      )}
+                      {editingHF === 'header' && pageNum === editingHFPage ? (
+                        <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 6 }}>
+                          <input
+                            autoFocus
+                            value={headerText}
+                            placeholder={lang === 'vi' ? 'Nhập nội dung đầu trang...' : 'Type header text...'}
+                            onChange={(e) => setHeaderText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape' || e.key === 'Enter') {
+                                e.preventDefault();
+                                setEditingHF('none');
+                                setTimeout(() => editorRef.current?.focus(), 0);
+                              }
+                            }}
+                            style={{
+                              flex: 1,
+                              border: 'none',
+                              outline: 'none',
+                              background: 'transparent',
+                              fontSize: 11.5,
+                              color: '#1e293b',
+                              padding: 0,
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="cusc-footer-pill"
+                            style={{ fontSize: 10, padding: '1px 6px' }}
+                            onClick={() => setShowHeaderFooterModal(true)}
+                            title={lang === 'vi' ? 'Tùy chọn Header/Footer' : 'Header & Footer Options'}
+                          >
+                            ⚙
+                          </button>
+                          <button
+                            type="button"
+                            className="cusc-footer-pill active"
+                            style={{ fontSize: 10, padding: '1px 7px' }}
+                            onClick={() => {
+                              setEditingHF('none');
+                              setTimeout(() => editorRef.current?.focus(), 0);
+                            }}
+                            title={lang === 'vi' ? 'Đóng Đầu trang / Chân trang (Esc)' : 'Close Header and Footer (Esc)'}
+                          >
+                            ✕ {lang === 'vi' ? 'Đóng' : 'Close'}
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          {settings.showHeaderFooter && !hideOnFirst && (
+                            <span style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{headerText}</span>
+                          )}
+                          {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'top-right' && numLabel && (
+                            <strong style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{numLabel}</strong>
+                          )}
+                        </>
                       )}
                     </div>
 
                     {/* Opaque Footer Zone */}
                     <div
+                      className="cusc-hf-zone"
                       style={{
                         position: 'absolute',
                         top: pageTop + pageMinHeight - 58,
@@ -1397,26 +1487,116 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                         display: 'flex',
                         alignItems: 'flex-start',
                         justifyContent:
-                          settings.pageNumberPosition === 'bottom-center'
+                          editingHF === 'footer' && pageNum === editingHFPage
+                            ? 'space-between'
+                            : settings.pageNumberPosition === 'bottom-center'
                             ? 'center'
                             : settings.pageNumberPosition === 'bottom-left'
                             ? 'flex-start'
                             : 'space-between',
                         fontSize: 11,
-                        color: '#6b7280',
-                        borderTop: settings.showHeaderFooter && (footerText || (settings.pageNumberPosition !== 'top-right' && numLabel)) ? '1px solid #ececec' : 'none',
-                        cursor: 'pointer',
-                        zIndex: 4,
+                        color: editingHF !== 'none' ? '#1e293b' : '#6b7280',
+                        borderTop: editingHF !== 'none' ? '1.5px dashed #2b579a' : 'none',
+                        cursor: editingHF === 'footer' ? 'text' : 'default',
+                        zIndex: 5,
                         gap: 12,
                       }}
-                      title={lang === 'vi' ? 'Nhấp để chỉnh Footer / Số trang' : 'Click to edit Footer / Page Number'}
-                      onClick={() => setShowHeaderFooterModal(true)}
+                      title={lang === 'vi' ? 'Nhấp đúp để chỉnh Chân trang (Footer)' : 'Double-click to edit Footer'}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setSettings((s) => ({ ...s, showHeaderFooter: true }));
+                        setEditingHF('footer');
+                        setEditingHFPage(pageNum);
+                      }}
                     >
-                      {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'bottom-right' && (
-                        <span>{footerText}</span>
+                      {editingHF !== 'none' && pageNum === editingHFPage && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            left: 12,
+                            top: -18,
+                            background: '#2b579a',
+                            color: '#fff',
+                            fontSize: 10,
+                            fontWeight: 600,
+                            padding: '1px 7px',
+                            borderRadius: '4px 4px 0 0',
+                            pointerEvents: 'none',
+                            letterSpacing: 0.2,
+                          }}
+                        >
+                          {lang === 'vi' ? 'Chân trang (Footer)' : 'Footer'}
+                        </span>
                       )}
-                      {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition !== 'top-right' && numLabel && (
-                        <strong>{numLabel}</strong>
+                      {editingHF === 'footer' && pageNum === editingHFPage ? (
+                        <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 6 }}>
+                          <input
+                            autoFocus
+                            value={footerText}
+                            placeholder={lang === 'vi' ? 'Nhập nội dung chân trang...' : 'Type footer text...'}
+                            onChange={(e) => setFooterText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape' || e.key === 'Enter') {
+                                e.preventDefault();
+                                setEditingHF('none');
+                                setTimeout(() => editorRef.current?.focus(), 0);
+                              }
+                            }}
+                            style={{
+                              flex: 1,
+                              border: 'none',
+                              outline: 'none',
+                              background: 'transparent',
+                              fontSize: 11.5,
+                              color: '#1e293b',
+                              padding: 0,
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className={`cusc-footer-pill ${settings.pageNumberFormat !== 'none' ? 'active' : ''}`}
+                            style={{ fontSize: 10, padding: '1px 6px' }}
+                            onClick={() =>
+                              setSettings((s) => ({
+                                ...s,
+                                pageNumberFormat: s.pageNumberFormat === 'none' ? 'page_x_of_y' : 'none',
+                              }))
+                            }
+                            title={lang === 'vi' ? 'Bật/Tắt số trang trong Footer' : 'Toggle Page Number in Footer'}
+                          >
+                            # {lang === 'vi' ? 'Số trang' : 'Page #'}
+                          </button>
+                          <button
+                            type="button"
+                            className="cusc-footer-pill"
+                            style={{ fontSize: 10, padding: '1px 6px' }}
+                            onClick={() => setShowHeaderFooterModal(true)}
+                            title={lang === 'vi' ? 'Tùy chọn Header/Footer' : 'Header & Footer Options'}
+                          >
+                            ⚙
+                          </button>
+                          <button
+                            type="button"
+                            className="cusc-footer-pill active"
+                            style={{ fontSize: 10, padding: '1px 7px' }}
+                            onClick={() => {
+                              setEditingHF('none');
+                              setTimeout(() => editorRef.current?.focus(), 0);
+                            }}
+                            title={lang === 'vi' ? 'Đóng Đầu trang / Chân trang (Esc)' : 'Close Header and Footer (Esc)'}
+                          >
+                            ✕ {lang === 'vi' ? 'Đóng' : 'Close'}
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'bottom-right' && (
+                            <span style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{footerText}</span>
+                          )}
+                          {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition !== 'top-right' && numLabel && (
+                            <strong style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{numLabel}</strong>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -1528,6 +1708,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 columnGap: '28px',
                 fontFamily: defaultOptions?.defaultFont || 'Calibri, Segoe UI, sans-serif',
                 borderLeft: trackChanges ? '3px solid #c43e1c' : undefined,
+                opacity: editingHF !== 'none' ? 0.45 : 1,
+                pointerEvents: editingHF !== 'none' ? 'none' : 'auto',
+                transition: 'opacity 0.15s ease',
               }}
             >
               <h1>CUSC-Word</h1>
@@ -1544,7 +1727,11 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           <div className="cusc-footer-group">
             <button className="cusc-footer-pill" title="Previous Page" onClick={() => jumpToPage(currentPage - 1)}>◀</button>
             <span>
-              <strong>{lang === 'vi' ? 'Trang' : 'Page'} {Math.min(currentPage, wordStats.pages)} / {wordStats.pages}</strong>
+              <strong>
+                {lang === 'vi'
+                  ? `Trang ${Math.min(currentPage, wordStats.pages)} / ${wordStats.pages}`
+                  : `Page ${Math.min(currentPage, wordStats.pages)} of ${wordStats.pages}`}
+              </strong>
             </span>
             <button className="cusc-footer-pill" title="Next Page" onClick={() => jumpToPage(currentPage + 1)}>▶</button>
             <button
