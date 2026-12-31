@@ -1477,7 +1477,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             }}
             style={{
               width: settings.viewMode === 'web' ? '100%' : pageWidth,
-              minHeight: settings.viewMode === 'print' ? pageMinHeight : undefined,
+              height: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined,
+              minHeight: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined,
+              overflow: settings.viewMode === 'print' ? 'hidden' : undefined,
               backgroundColor: isReadMode ? '#fdf8ee' : settings.pageColor,
               transform: `scale(${settings.zoom / 100})`,
               position: 'relative',
@@ -1654,7 +1656,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                         top: pageTop + pageMinHeight - 58,
                         left: 0,
                         right: 0,
-                        height: 48,
+                        height: 58,
                         padding: '6px 72px 14px',
                         background: sheetBg,
                         display: 'flex',
