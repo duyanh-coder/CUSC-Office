@@ -559,7 +559,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           b.dataset.pageBreak === 'true' ||
           b.classList.contains('cusc-page-break') ||
           b.style.pageBreakAfter === 'always' ||
-          b.style.breakAfter === 'page';
+          b.style.breakAfter === 'page' ||
+          Boolean(b.querySelector('.cusc-page-break, [data-page-break="true"]'));
 
         const top = b.offsetTop;
         const bottom = top + b.offsetHeight;
@@ -1297,11 +1298,48 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     const el = editorRef.current;
     if (!el) return;
     el.focus();
-    document.execCommand(
-      'insertHTML',
-      false,
-      '<div class="cusc-page-break" data-page-break="true" contenteditable="false" style="height:2px;margin:8px 0;border:none;border-top:1px dashed #cbd5e1;page-break-after:always;break-after:page;"></div><p><br></p>'
-    );
+    restoreSelection();
+
+    const breakEl = document.createElement('div');
+    breakEl.className = 'cusc-page-break';
+    breakEl.setAttribute('data-page-break', 'true');
+    breakEl.setAttribute('contenteditable', 'false');
+    breakEl.style.cssText =
+      'height:2px;margin:8px 0;border:none;border-top:1px dashed #cbd5e1;page-break-after:always;break-after:page;';
+
+    const nextPara = document.createElement('p');
+    nextPara.innerHTML = '<br>';
+
+    const sel = window.getSelection();
+    let inserted = false;
+    if (sel && sel.rangeCount > 0) {
+      const range = sel.getRangeAt(0);
+      if (el.contains(range.commonAncestorContainer)) {
+        let anchorBlock: Node | null = range.commonAncestorContainer;
+        while (anchorBlock && anchorBlock.parentNode !== el) {
+          anchorBlock = anchorBlock.parentNode;
+        }
+        if (anchorBlock && anchorBlock.parentNode === el) {
+          const parent = anchorBlock.parentNode;
+          const afterNode = anchorBlock.nextSibling;
+          parent.insertBefore(breakEl, afterNode);
+          parent.insertBefore(nextPara, breakEl.nextSibling);
+          inserted = true;
+        }
+      }
+    }
+    if (!inserted) {
+      el.appendChild(breakEl);
+      el.appendChild(nextPara);
+    }
+
+    const newRange = document.createRange();
+    newRange.setStart(nextPara, 0);
+    newRange.collapse(true);
+    sel?.removeAllRanges();
+    sel?.addRange(newRange);
+    saveSelection();
+
     refreshHeadingsAndStats();
     onDirty?.();
     pushHistory();
