@@ -1950,9 +1950,6 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               <h1>CUSC-Word</h1>
               <p>Tài liệu mới — <strong>CUSC OFFICE</strong>.</p>
             </div>
-            <div
-              style={{ minHeight: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined }}
-            />
           </div>
         </div>
 
