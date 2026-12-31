@@ -523,7 +523,6 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
     // MS Word-style block pagination: push blocks that cross Footer+Gap+Header reserved zone onto next page
     let trailingPageBreak = false;
-    let lastContentBottom = 0;
     if (settings.viewMode === 'print') {
       const collectBlocks = (root: HTMLElement): HTMLElement[] => {
         const out: HTMLElement[] = [];
@@ -559,8 +558,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           b.dataset.pageBreak === 'true' ||
           b.classList.contains('cusc-page-break') ||
           b.style.pageBreakAfter === 'always' ||
-          b.style.breakAfter === 'page' ||
-          Boolean(b.querySelector('.cusc-page-break, [data-page-break="true"]'));
+          b.style.breakAfter === 'page';
 
         const top = b.offsetTop;
         const bottom = top + b.offsetHeight;
@@ -591,15 +589,11 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         if (isBreak) {
           forceNextPage = true;
         }
-        const curBottom = b.offsetTop + b.offsetHeight;
-        if (curBottom > lastContentBottom) lastContentBottom = curBottom;
       }
       trailingPageBreak = forceNextPage;
     }
 
-    const effectiveHeight =
-      settings.viewMode === 'print' && lastContentBottom > 0 ? lastContentBottom + 58 : el.scrollHeight;
-    const pages = Math.max(1, Math.ceil((effectiveHeight + (trailingPageBreak ? pageUnitH : 0)) / pageUnitH));
+    const pages = Math.max(1, Math.ceil((el.scrollHeight + (trailingPageBreak ? pageUnitH : 0)) / pageUnitH));
 
     setWordStats({ pages, words, chars, charsNoSpace, paragraphs });
     onStatsChange(
@@ -1298,48 +1292,11 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     const el = editorRef.current;
     if (!el) return;
     el.focus();
-    restoreSelection();
-
-    const breakEl = document.createElement('div');
-    breakEl.className = 'cusc-page-break';
-    breakEl.setAttribute('data-page-break', 'true');
-    breakEl.setAttribute('contenteditable', 'false');
-    breakEl.style.cssText =
-      'height:2px;margin:8px 0;border:none;border-top:1px dashed #cbd5e1;page-break-after:always;break-after:page;';
-
-    const nextPara = document.createElement('p');
-    nextPara.innerHTML = '<br>';
-
-    const sel = window.getSelection();
-    let inserted = false;
-    if (sel && sel.rangeCount > 0) {
-      const range = sel.getRangeAt(0);
-      if (el.contains(range.commonAncestorContainer)) {
-        let anchorBlock: Node | null = range.commonAncestorContainer;
-        while (anchorBlock && anchorBlock.parentNode !== el) {
-          anchorBlock = anchorBlock.parentNode;
-        }
-        if (anchorBlock && anchorBlock.parentNode === el) {
-          const parent = anchorBlock.parentNode;
-          const afterNode = anchorBlock.nextSibling;
-          parent.insertBefore(breakEl, afterNode);
-          parent.insertBefore(nextPara, breakEl.nextSibling);
-          inserted = true;
-        }
-      }
-    }
-    if (!inserted) {
-      el.appendChild(breakEl);
-      el.appendChild(nextPara);
-    }
-
-    const newRange = document.createRange();
-    newRange.setStart(nextPara, 0);
-    newRange.collapse(true);
-    sel?.removeAllRanges();
-    sel?.addRange(newRange);
-    saveSelection();
-
+    document.execCommand(
+      'insertHTML',
+      false,
+      '<div class="cusc-page-break" data-page-break="true" contenteditable="false" style="height:2px;margin:8px 0;border:none;border-top:1px dashed #cbd5e1;page-break-after:always;break-after:page;"></div><p><br></p>'
+    );
     refreshHeadingsAndStats();
     onDirty?.();
     pushHistory();
@@ -1520,9 +1477,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             }}
             style={{
               width: settings.viewMode === 'web' ? '100%' : pageWidth,
-              height: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined,
-              minHeight: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined,
-              overflow: settings.viewMode === 'print' ? 'hidden' : undefined,
+              minHeight: settings.viewMode === 'print' ? pageMinHeight : undefined,
               backgroundColor: isReadMode ? '#fdf8ee' : settings.pageColor,
               transform: `scale(${settings.zoom / 100})`,
               position: 'relative',
@@ -1699,7 +1654,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                         top: pageTop + pageMinHeight - 58,
                         left: 0,
                         right: 0,
-                        height: 58,
+                        height: 48,
                         padding: '6px 72px 14px',
                         background: sheetBg,
                         display: 'flex',
