@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "CUSC-OFFICE 2024",
+        "title": "CUSC OFFICE",
         "width": 1366,
         "height": 860,
         "minWidth": 960,
@@ -27,7 +27,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/icon.ico"]
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
   }
 }
