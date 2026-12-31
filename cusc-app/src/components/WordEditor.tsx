@@ -523,6 +523,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
 
     // MS Word-style block pagination: push blocks that cross Footer+Gap+Header reserved zone onto next page
     let trailingPageBreak = false;
+    let lastContentBottom = 0;
     if (settings.viewMode === 'print') {
       const collectBlocks = (root: HTMLElement): HTMLElement[] => {
         const out: HTMLElement[] = [];
@@ -589,11 +590,15 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         if (isBreak) {
           forceNextPage = true;
         }
+        const curBottom = b.offsetTop + b.offsetHeight;
+        if (curBottom > lastContentBottom) lastContentBottom = curBottom;
       }
       trailingPageBreak = forceNextPage;
     }
 
-    const pages = Math.max(1, Math.ceil((el.scrollHeight + (trailingPageBreak ? pageUnitH : 0)) / pageUnitH));
+    const effectiveHeight =
+      settings.viewMode === 'print' && lastContentBottom > 0 ? lastContentBottom + 58 : el.scrollHeight;
+    const pages = Math.max(1, Math.ceil((effectiveHeight + (trailingPageBreak ? pageUnitH : 0)) / pageUnitH));
 
     setWordStats({ pages, words, chars, charsNoSpace, paragraphs });
     onStatsChange(
@@ -1477,7 +1482,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             }}
             style={{
               width: settings.viewMode === 'web' ? '100%' : pageWidth,
-              minHeight: settings.viewMode === 'print' ? pageMinHeight : undefined,
+              height: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined,
+              minHeight: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined,
+              overflow: settings.viewMode === 'print' ? 'hidden' : undefined,
               backgroundColor: isReadMode ? '#fdf8ee' : settings.pageColor,
               transform: `scale(${settings.zoom / 100})`,
               position: 'relative',
@@ -1654,7 +1661,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                         top: pageTop + pageMinHeight - 58,
                         left: 0,
                         right: 0,
-                        height: 48,
+                        height: 58,
                         padding: '6px 72px 14px',
                         background: sheetBg,
                         display: 'flex',
