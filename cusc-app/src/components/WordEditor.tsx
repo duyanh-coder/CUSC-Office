@@ -1512,7 +1512,15 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       setSettings((s) => ({ ...s, zoom: 100 }));
                       setTimeout(() => jumpToPage(pageNum), 40);
                     }}
-                    title={lang === 'vi' ? `Trang ${pageNum} — Nhấp đúp để sửa` : `Page ${pageNum} — Double-click to edit`}
+                    title={
+                      zoomPreset === 'book'
+                        ? lang === 'vi'
+                          ? `Trang ${pageNum} (Chế độ đọc sách)`
+                          : `Page ${pageNum} (Book view - Read only)`
+                        : lang === 'vi'
+                        ? `Trang ${pageNum} — Nhấp để sửa trực tiếp`
+                        : `Page ${pageNum} — Click to edit`
+                    }
                     style={{
                       width: scaledW,
                       height: scaledH,
@@ -1521,7 +1529,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       boxShadow: '0 2px 10px rgba(0,0,0,0.14)',
                       border: pageNum === currentPage ? '2px solid #185abd' : '1px solid #cbd5e1',
                       overflow: 'hidden',
-                      cursor: 'pointer',
+                      cursor: zoomPreset === 'book' ? 'default' : 'text',
                       flexShrink: 0,
                     }}
                   >
@@ -1554,11 +1562,30 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                           left: 0,
                           right: 0,
                           overflow: 'hidden',
-                          pointerEvents: 'none',
+                          pointerEvents: zoomPreset === 'book' || isReadMode ? 'none' : 'auto',
                         }}
                       >
                         <div
+                          ref={(node) => {
+                            if (node && document.activeElement !== node && node.innerHTML !== htmlSnapshot) {
+                              node.innerHTML = htmlSnapshot;
+                            }
+                          }}
                           className="cusc-word-page"
+                          contentEditable={zoomPreset !== 'book' && !isReadMode}
+                          spellCheck={spellCheck}
+                          suppressContentEditableWarning
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          onInput={(e) => {
+                            if (editorRef.current) {
+                              editorRef.current.innerHTML = e.currentTarget.innerHTML;
+                              onDirty?.();
+                            }
+                          }}
+                          onBlur={() => {
+                            refreshHeadingsAndStats();
+                            pushHistory();
+                          }}
                           style={{
                             padding: MARGIN_PX[settings.margins],
                             lineHeight: lineSpacing,
@@ -1566,8 +1593,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                             columnGap: '28px',
                             fontFamily: defaultOptions?.defaultFont || 'Calibri, Segoe UI, sans-serif',
                             marginTop: -(idx * pageMinHeight) - 52,
+                            cursor: zoomPreset === 'book' || isReadMode ? 'default' : 'text',
                           }}
-                          dangerouslySetInnerHTML={{ __html: htmlSnapshot }}
                         />
                       </div>
                       <div
