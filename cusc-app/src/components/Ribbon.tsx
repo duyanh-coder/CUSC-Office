@@ -89,10 +89,10 @@ function buildWordTabs(t: (k: string) => string, wordContext: WordContextType, l
         {
           title: t('grp.zoom'),
           items: [
-            { id: 'z75', label: '75%', icon: 'search', command: 'zoom', value: '75', large: true },
-            { id: 'z100', label: '100%', icon: 'search', command: 'zoom', value: '100', large: true },
-            { id: 'z125', label: '125%', icon: 'search', command: 'zoom', value: '125', large: true },
-            { id: 'z150', label: '150%', icon: 'search', command: 'zoom', value: '150', large: true },
+            { id: 'z-actual', label: lang === 'vi' ? '100% (Thật)' : 'Actual Size', icon: 'actual-size', command: 'zoomActual', large: true },
+            { id: 'z-fit', label: lang === 'vi' ? 'Vừa trang' : 'Fit Page', icon: 'fit-page', command: 'zoomFitPage', large: true },
+            { id: 'z-width', label: lang === 'vi' ? 'Vừa ngang' : 'Page Width', icon: 'page-width', command: 'zoomPageWidth', large: true },
+            { id: 'z-multi', label: lang === 'vi' ? 'Nhiều trang' : 'Multiple Pages', icon: 'multi-page', command: 'zoomMultiPage', large: true },
           ],
         },
       ],
@@ -480,10 +480,10 @@ function buildExcelTabs(t: (k: string) => string, lang: Lang): RibbonTab[] {
         {
           title: t('grp.zoom'),
           items: [
-            { id: 'z75', label: '75%', icon: 'search', command: 'zoom', value: '75', large: true },
-            { id: 'z100', label: '100%', icon: 'search', command: 'zoom', value: '100', large: true },
-            { id: 'z125', label: '125%', icon: 'search', command: 'zoom', value: '125', large: true },
-            { id: 'z150', label: '150%', icon: 'search', command: 'zoom', value: '150', large: true },
+            { id: 'z-actual', label: lang === 'vi' ? '100% (Thật)' : 'Actual Size', icon: 'actual-size', command: 'zoomActual', large: true },
+            { id: 'z-fit', label: lang === 'vi' ? 'Vừa trang' : 'Fit Page', icon: 'fit-page', command: 'zoomFitPage', large: true },
+            { id: 'z-width', label: lang === 'vi' ? 'Vừa ngang' : 'Page Width', icon: 'page-width', command: 'zoomPageWidth', large: true },
+            { id: 'z-multi', label: lang === 'vi' ? 'Nhiều trang' : 'Multiple Pages', icon: 'multi-page', command: 'zoomMultiPage', large: true },
           ],
         },
       ],

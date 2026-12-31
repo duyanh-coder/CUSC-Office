@@ -155,6 +155,14 @@ export const FluentIcon: React.FC<{ name: string; size?: number }> = ({ name, si
       return <svg {...props}><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="12" y1="3" x2="12" y2="21" /></svg>;
     case 'margins':
       return <svg {...props}><rect x="3" y="3" width="18" height="18" rx="2" /><rect x="7" y="7" width="10" height="10" strokeDasharray="2 2" /></svg>;
+    case 'actual-size':
+      return <svg {...props}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 10v4" /><path d="M15 10v4" /><circle cx="12" cy="11" r="0.6" /><circle cx="12" cy="13.5" r="0.6" /></svg>;
+    case 'fit-page':
+      return <svg {...props}><rect x="5" y="3" width="14" height="18" rx="1.5" /><path d="M2 7V4a1 1 0 0 1 1-1h2" /><path d="M22 7V4a1 1 0 0 0-1-1h-2" /><path d="M2 17v3a1 1 0 0 0 1 1h2" /><path d="M22 17v3a1 1 0 0 1-1 1h-2" /></svg>;
+    case 'page-width':
+      return <svg {...props}><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M7 12h10" /><path d="m9 9-3 3 3 3" /><path d="m15 9 3 3-3 3" /></svg>;
+    case 'multi-page':
+      return <svg {...props}><rect x="2" y="4" width="9" height="13" rx="1.2" /><rect x="13" y="4" width="9" height="13" rx="1.2" /><line x1="4" y1="8" x2="9" y2="8" /><line x1="4" y1="11" x2="9" y2="11" /><line x1="15" y1="8" x2="20" y2="8" /><line x1="15" y1="11" x2="20" y2="11" /></svg>;
     case 'omega':
       return <svg {...props}><path d="M3 19h5v-2a6 6 0 1 1 8 0v2h5" /></svg>;
     case 'filter':

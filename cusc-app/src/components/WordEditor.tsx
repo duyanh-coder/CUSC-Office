@@ -204,6 +204,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showHeaderFooterModal, setShowHeaderFooterModal] = useState(false);
   const [editingHF, setEditingHF] = useState<'none' | 'header' | 'footer'>('none');
   const [editingHFPage, setEditingHFPage] = useState(1);
+  const [zoomPreset, setZoomPreset] = useState<'actual' | 'fit-page' | 'page-width' | 'multi-page' | 'custom'>('actual');
   const [repeatHF, setRepeatHF] = useState(true);
   const [sectionHeaders, setSectionHeaders] = useState<Record<number, string>>({});
   const [sectionFooters, setSectionFooters] = useState<Record<number, string>>({});
@@ -843,7 +844,22 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           setSettings((s) => ({ ...s, viewMode: 'print' }));
           return;
         case 'zoom':
-          if (value) setSettings((s) => ({ ...s, zoom: Number(value) }));
+          if (value) {
+            setZoomPreset(Number(value) === 100 ? 'actual' : 'custom');
+            setSettings((s) => ({ ...s, zoom: Number(value) }));
+          }
+          return;
+        case 'zoomActual':
+          applyZoomPreset('actual');
+          return;
+        case 'zoomFitPage':
+          applyZoomPreset('fit-page');
+          return;
+        case 'zoomPageWidth':
+          applyZoomPreset('page-width');
+          return;
+        case 'zoomMultiPage':
+          applyZoomPreset('multi-page');
           return;
         case 'setMargins':
           if (value) setSettings((s) => ({ ...s, margins: value as WordPageSettings['margins'] }));
@@ -1281,6 +1297,27 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     if (settings.pageNumberFormat === 'number') return String(pageNum);
     if (settings.pageNumberFormat === 'page_x') return lang === 'vi' ? `Trang ${pageNum}` : `Page ${pageNum}`;
     return lang === 'vi' ? `Trang ${pageNum} / ${total}` : `Page ${pageNum} of ${total}`;
+  };
+
+  const applyZoomPreset = (mode: 'actual' | 'fit-page' | 'page-width' | 'multi-page') => {
+    setZoomPreset(mode);
+    if (mode === 'actual') {
+      setSettings((s) => ({ ...s, viewMode: 'print', zoom: 100 }));
+      return;
+    }
+    const wrap = scrollWrapRef.current;
+    const wrapW = wrap?.clientWidth || 1000;
+    const wrapH = wrap?.clientHeight || 700;
+    if (mode === 'fit-page') {
+      const z = Math.max(40, Math.min(150, Math.floor(Math.min((wrapH - 48) / pageMinHeight, (wrapW - 72) / pageWidth) * 100)));
+      setSettings((s) => ({ ...s, viewMode: 'print', zoom: z }));
+    } else if (mode === 'page-width') {
+      const z = Math.max(50, Math.min(200, Math.floor(((wrapW - 84) / pageWidth) * 100)));
+      setSettings((s) => ({ ...s, viewMode: 'print', zoom: z }));
+    } else if (mode === 'multi-page') {
+      const z = Math.max(35, Math.min(65, Math.floor(((wrapW - 96) / (pageWidth * 2 + 24)) * 100)));
+      setSettings((s) => ({ ...s, viewMode: 'print', zoom: z }));
+    }
   };
 
   const jumpToPage = (targetPage: number) => {
@@ -2002,9 +2039,56 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               Reading
             </button>
             <span className="cusc-footer-sep" />
-            <button className="cusc-footer-pill" title="Zoom Out" onClick={() => setSettings((s) => ({ ...s, zoom: Math.max(50, s.zoom - 10) }))}>−</button>
+            <button
+              className={`cusc-footer-pill ${zoomPreset === 'actual' ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Kích thước thật (100%)' : 'Actual Size (100%)'}
+              onClick={() => applyZoomPreset('actual')}
+            >
+              1:1
+            </button>
+            <button
+              className={`cusc-footer-pill ${zoomPreset === 'fit-page' ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Hiển thị vừa 1 trang (Fit Page)' : 'Fit One Page'}
+              onClick={() => applyZoomPreset('fit-page')}
+            >
+              ⊡
+            </button>
+            <button
+              className={`cusc-footer-pill ${zoomPreset === 'page-width' ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Hiển thị vừa chiều ngang trang (Page Width)' : 'Fit Page Width'}
+              onClick={() => applyZoomPreset('page-width')}
+            >
+              ⇹
+            </button>
+            <button
+              className={`cusc-footer-pill ${zoomPreset === 'multi-page' ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Hiển thị nhiều trang (Multiple Pages)' : 'Multiple Pages'}
+              onClick={() => applyZoomPreset('multi-page')}
+            >
+              ⊞
+            </button>
+            <span className="cusc-footer-sep" />
+            <button
+              className="cusc-footer-pill"
+              title={lang === 'vi' ? 'Thu nhỏ' : 'Zoom Out'}
+              onClick={() => {
+                setZoomPreset('custom');
+                setSettings((s) => ({ ...s, zoom: Math.max(35, s.zoom - 10) }));
+              }}
+            >
+              −
+            </button>
             <span style={{ minWidth: 38, textAlign: 'center', fontWeight: 600 }}>{settings.zoom}%</span>
-            <button className="cusc-footer-pill" title="Zoom In" onClick={() => setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 10) }))}>+</button>
+            <button
+              className="cusc-footer-pill"
+              title={lang === 'vi' ? 'Phóng to' : 'Zoom In'}
+              onClick={() => {
+                setZoomPreset('custom');
+                setSettings((s) => ({ ...s, zoom: Math.min(200, s.zoom + 10) }));
+              }}
+            >
+              +
+            </button>
           </div>
         </div>
       </div>
