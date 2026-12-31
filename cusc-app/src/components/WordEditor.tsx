@@ -204,7 +204,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showHeaderFooterModal, setShowHeaderFooterModal] = useState(false);
   const [editingHF, setEditingHF] = useState<'none' | 'header' | 'footer'>('none');
   const [editingHFPage, setEditingHFPage] = useState(1);
-  const [zoomPreset, setZoomPreset] = useState<'actual' | 'fit-page' | 'page-width' | 'multi-page' | 'custom'>('actual');
+  const [zoomPreset, setZoomPreset] = useState<'actual' | 'fit-page' | 'page-width' | 'multi-page' | 'book' | 'custom'>('actual');
   const [repeatHF, setRepeatHF] = useState(true);
   const [sectionHeaders, setSectionHeaders] = useState<Record<number, string>>({});
   const [sectionFooters, setSectionFooters] = useState<Record<number, string>>({});
@@ -1299,7 +1299,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     return lang === 'vi' ? `Trang ${pageNum} / ${total}` : `Page ${pageNum} of ${total}`;
   };
 
-  const applyZoomPreset = (mode: 'actual' | 'fit-page' | 'page-width' | 'multi-page') => {
+  const applyZoomPreset = (mode: 'actual' | 'fit-page' | 'page-width' | 'multi-page' | 'book') => {
     setZoomPreset(mode);
     if (mode === 'actual') {
       setSettings((s) => ({ ...s, viewMode: 'print', zoom: 100 }));
@@ -1314,8 +1314,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     } else if (mode === 'page-width') {
       const z = Math.max(50, Math.min(200, Math.floor(((wrapW - 84) / pageWidth) * 100)));
       setSettings((s) => ({ ...s, viewMode: 'print', zoom: z }));
-    } else if (mode === 'multi-page') {
-      const z = Math.max(35, Math.min(65, Math.floor(((wrapW - 96) / (pageWidth * 2 + 24)) * 100)));
+    } else if (mode === 'multi-page' || mode === 'book') {
+      const z = Math.max(40, Math.min(85, Math.floor(((wrapW - 96) / (pageWidth * 2 + 28)) * 100)));
       setSettings((s) => ({ ...s, viewMode: 'print', zoom: z }));
     }
   };
@@ -1478,8 +1478,148 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           </div>
         )}
 
-        <div ref={scrollWrapRef} className="cusc-word-scroll" style={{ background: isReadMode ? '#2b2b2b' : undefined, gap: 10 }}>
-          {settings.showRuler && !isReadMode && settings.viewMode !== 'web' && (
+        <div ref={scrollWrapRef} className="cusc-word-scroll" style={{ background: isReadMode ? '#2b2b2b' : undefined, gap: 10, flexWrap: (zoomPreset === 'multi-page' || zoomPreset === 'book') && settings.viewMode === 'print' ? 'wrap' : 'nowrap' }}>
+          {(zoomPreset === 'multi-page' || zoomPreset === 'book') && settings.viewMode === 'print' && (
+            <div
+              style={{
+                width: '100%',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                alignItems: 'flex-start',
+                gap: zoomPreset === 'book' ? 4 : 18,
+                paddingBottom: 24,
+              }}
+            >
+              {Array.from({ length: wordStats.pages }, (_, idx) => {
+                const pageNum = idx + 1;
+                const scale = settings.zoom / 100;
+                const scaledW = Math.round(pageWidth * scale);
+                const scaledH = Math.round(pageMinHeight * scale);
+                const hideOnFirst = pageNum === 1 && settings.differentFirstPage;
+                const numLabel = hideOnFirst ? '' : formatPageNum(pageNum, wordStats.pages);
+                const pageHeaderVal = getHeaderForPage(pageNum);
+                const pageFooterVal = getFooterForPage(pageNum);
+                const sheetBg = isReadMode ? '#fdf8ee' : settings.pageColor;
+                const htmlSnapshot = editorRef.current?.innerHTML || '';
+                return (
+                  <div
+                    key={`mp-page-${pageNum}`}
+                    onClick={() => setCurrentPage(pageNum)}
+                    onDoubleClick={() => {
+                      setCurrentPage(pageNum);
+                      setZoomPreset('actual');
+                      setSettings((s) => ({ ...s, zoom: 100 }));
+                      setTimeout(() => jumpToPage(pageNum), 40);
+                    }}
+                    title={lang === 'vi' ? `Trang ${pageNum} — Nhấp đúp để sửa` : `Page ${pageNum} — Double-click to edit`}
+                    style={{
+                      width: scaledW,
+                      height: scaledH,
+                      position: 'relative',
+                      background: sheetBg,
+                      boxShadow: '0 2px 10px rgba(0,0,0,0.14)',
+                      border: pageNum === currentPage ? '2px solid #185abd' : '1px solid #cbd5e1',
+                      overflow: 'hidden',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: pageWidth,
+                        height: pageMinHeight,
+                        transform: `scale(${scale})`,
+                        transformOrigin: 'top left',
+                        position: 'relative',
+                        background: sheetBg,
+                      }}
+                    >
+                      {settings.showPageGuides && (
+                        <div
+                          className="cusc-page-guides"
+                          style={{
+                            top: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : 72,
+                            bottom: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : 72,
+                            left: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : settings.margins === 'wide' ? 120 : 76,
+                            right: settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : settings.margins === 'wide' ? 120 : 76,
+                          }}
+                        />
+                      )}
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 52,
+                          bottom: 58,
+                          left: 0,
+                          right: 0,
+                          overflow: 'hidden',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        <div
+                          className="cusc-word-page"
+                          style={{
+                            padding: MARGIN_PX[settings.margins],
+                            lineHeight: lineSpacing,
+                            columnCount: settings.columns,
+                            columnGap: '28px',
+                            fontFamily: defaultOptions?.defaultFont || 'Calibri, Segoe UI, sans-serif',
+                            marginTop: -(idx * pageMinHeight) - 52,
+                          }}
+                          dangerouslySetInnerHTML={{ __html: htmlSnapshot }}
+                        />
+                      </div>
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 52,
+                          padding: '18px 72px 6px',
+                          background: sheetBg,
+                          display: 'flex',
+                          alignItems: 'flex-end',
+                          justifyContent: settings.pageNumberPosition === 'top-right' ? 'space-between' : 'flex-start',
+                          fontSize: 11,
+                          color: '#6b7280',
+                        }}
+                      >
+                        {settings.showHeaderFooter && !hideOnFirst && <span>{pageHeaderVal}</span>}
+                        {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'top-right' && numLabel && <strong>{numLabel}</strong>}
+                      </div>
+                      <div
+                        style={{
+                          position: 'absolute',
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          height: 58,
+                          padding: '6px 72px 14px',
+                          background: sheetBg,
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          justifyContent:
+                            settings.pageNumberPosition === 'bottom-center'
+                              ? 'center'
+                              : settings.pageNumberPosition === 'bottom-left'
+                              ? 'flex-start'
+                              : 'space-between',
+                          fontSize: 11,
+                          color: '#6b7280',
+                        }}
+                      >
+                        {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'bottom-right' && <span>{pageFooterVal}</span>}
+                        {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition !== 'top-right' && numLabel && <strong>{numLabel}</strong>}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {settings.showRuler && !isReadMode && settings.viewMode !== 'web' && zoomPreset !== 'multi-page' && zoomPreset !== 'book' && (
             <div
               className="cusc-word-vruler"
               style={{
@@ -1555,7 +1695,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               minHeight: settings.viewMode === 'print' ? wordStats.pages * pageMinHeight : undefined,
               backgroundColor: isReadMode ? '#fdf8ee' : settings.pageColor,
               transform: `scale(${settings.zoom / 100})`,
-              position: 'relative',
+              position: (zoomPreset === 'multi-page' || zoomPreset === 'book') && settings.viewMode === 'print' ? 'fixed' : 'relative',
+              left: (zoomPreset === 'multi-page' || zoomPreset === 'book') && settings.viewMode === 'print' ? -99999 : undefined,
+              visibility: (zoomPreset === 'multi-page' || zoomPreset === 'book') && settings.viewMode === 'print' ? 'hidden' : 'visible',
               border: showPageBorder ? '4px double #185abd' : undefined,
             }}
           >
@@ -2040,11 +2182,25 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             </button>
             <span className="cusc-footer-sep" />
             <button
-              className={`cusc-footer-pill ${zoomPreset === 'actual' ? 'active' : ''}`}
-              title={lang === 'vi' ? 'Kích thước thật (100%)' : 'Actual Size (100%)'}
+              className={`cusc-footer-pill ${zoomPreset === 'actual' || zoomPreset === 'fit-page' || zoomPreset === 'page-width' ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Chế độ 1 trang (Single-page view)' : 'Single-page view'}
               onClick={() => applyZoomPreset('actual')}
             >
-              1:1
+              📄
+            </button>
+            <button
+              className={`cusc-footer-pill ${zoomPreset === 'multi-page' ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Nhiều trang cạnh nhau (Multiple-page view)' : 'Multiple-page view'}
+              onClick={() => applyZoomPreset('multi-page')}
+            >
+              ⧉
+            </button>
+            <button
+              className={`cusc-footer-pill ${zoomPreset === 'book' ? 'active' : ''}`}
+              title={lang === 'vi' ? 'Chế độ sách (Book view)' : 'Book view'}
+              onClick={() => applyZoomPreset('book')}
+            >
+              📖
             </button>
             <button
               className={`cusc-footer-pill ${zoomPreset === 'fit-page' ? 'active' : ''}`}
@@ -2059,13 +2215,6 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               onClick={() => applyZoomPreset('page-width')}
             >
               ⇹
-            </button>
-            <button
-              className={`cusc-footer-pill ${zoomPreset === 'multi-page' ? 'active' : ''}`}
-              title={lang === 'vi' ? 'Hiển thị nhiều trang (Multiple Pages)' : 'Multiple Pages'}
-              onClick={() => applyZoomPreset('multi-page')}
-            >
-              ⊞
             </button>
             <span className="cusc-footer-sep" />
             <button
