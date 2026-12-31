@@ -204,6 +204,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
   const [showHeaderFooterModal, setShowHeaderFooterModal] = useState(false);
   const [editingHF, setEditingHF] = useState<'none' | 'header' | 'footer'>('none');
   const [editingHFPage, setEditingHFPage] = useState(1);
+  const [repeatHF, setRepeatHF] = useState(true);
+  const [sectionHeaders, setSectionHeaders] = useState<Record<number, string>>({});
+  const [sectionFooters, setSectionFooters] = useState<Record<number, string>>({});
   const [headerText, setHeaderText] = useState('');
   const [footerText, setFooterText] = useState('');
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -247,6 +250,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         setTimeout(() => {
           syncImgOverlay();
           pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
           onDirty?.();
         }, 20);
       } catch {
@@ -518,23 +522,62 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     const pageUnitH = settings.orientation === 'portrait' ? baseSize.h : baseSize.w;
 
     // MS Word-style block pagination: push blocks that cross Footer+Gap+Header reserved zone onto next page
+    let trailingPageBreak = false;
     if (settings.viewMode === 'print') {
-      const blocks = Array.from(el.children) as HTMLElement[];
+      const collectBlocks = (root: HTMLElement): HTMLElement[] => {
+        const out: HTMLElement[] = [];
+        Array.from(root.children).forEach((child) => {
+          const elChild = child as HTMLElement;
+          if (
+            (elChild.tagName === 'DIV' || elChild.tagName === 'SECTION' || elChild.tagName === 'ARTICLE') &&
+            !elChild.dataset.pageBreak &&
+            !elChild.classList.contains('cusc-page-break') &&
+            !elChild.classList.contains('cusc-shape') &&
+            elChild.querySelector('p, h1, h2, h3, h4, h5, h6, table, ul, ol, blockquote, hr, [data-page-break="true"]')
+          ) {
+            out.push(...collectBlocks(elChild));
+          } else {
+            out.push(elChild);
+          }
+        });
+        return out;
+      };
+
+      const blocks = collectBlocks(el);
       blocks.forEach((b) => {
         if (b.dataset.pagePush) {
           b.style.marginTop = '';
           delete b.dataset.pagePush;
         }
       });
-      const footerReserve = 58;
-      const headerReserve = 58;
+      const footerReserve = 68;
+      const headerReserve = 72;
+      let forceNextPage = false;
       for (const b of blocks) {
+        const isBreak =
+          b.dataset.pageBreak === 'true' ||
+          b.classList.contains('cusc-page-break') ||
+          b.style.pageBreakAfter === 'always' ||
+          b.style.breakAfter === 'page';
+
         const top = b.offsetTop;
         const bottom = top + b.offsetHeight;
         const pageIdx = Math.floor(top / pageUnitH);
         const pageEnd = (pageIdx + 1) * pageUnitH;
         const safeBottom = pageEnd - footerReserve;
-        if (bottom > safeBottom && b.offsetHeight < pageUnitH - footerReserve - headerReserve) {
+
+        if (forceNextPage) {
+          const nextContentStart = pageEnd + headerReserve;
+          const pushPx = Math.max(0, nextContentStart - top);
+          if (pushPx > 0) {
+            b.style.marginTop = `${pushPx}px`;
+            b.dataset.pagePush = '1';
+          }
+          forceNextPage = false;
+        } else if (
+          bottom > safeBottom &&
+          (b.offsetHeight < pageUnitH - footerReserve - headerReserve || top > pageEnd - 220)
+        ) {
           const nextContentStart = pageEnd + headerReserve;
           const pushPx = Math.max(0, nextContentStart - top);
           if (pushPx > 0) {
@@ -542,10 +585,15 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             b.dataset.pagePush = '1';
           }
         }
+
+        if (isBreak) {
+          forceNextPage = true;
+        }
       }
+      trailingPageBreak = forceNextPage;
     }
 
-    const pages = Math.max(1, Math.ceil(el.scrollHeight / pageUnitH));
+    const pages = Math.max(1, Math.ceil((el.scrollHeight + (trailingPageBreak ? pageUnitH : 0)) / pageUnitH));
 
     setWordStats({ pages, words, chars, charsNoSpace, paragraphs });
     onStatsChange(
@@ -648,6 +696,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
         });
       });
       pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
       refreshHeadingsAndStats();
     }
   };
@@ -706,6 +755,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               : '<span style="display:inline-block;min-width:140px;border-bottom:1.5px solid #185abd;background:#f4f8fd;padding:2px 6px;">[Nhập nội dung]</span>';
           document.execCommand('insertHTML', false, html);
           pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
           onDirty?.();
           return;
         }
@@ -875,8 +925,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           refreshHeadingsAndStats();
           return;
         case 'insertPageBreak':
-          el.focus();
-          document.execCommand('insertHTML', false, '<hr style="border:none;border-top:2px dashed #185abd;margin:24px 0;page-break-after:always;" /><p></p>');
+          insertPageBreak();
           return;
         case 'insertLink': {
           const url = window.prompt('Nhập đường dẫn URL:', 'https://');
@@ -1041,6 +1090,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             const r = activeImgRef.current.getBoundingClientRect();
             setImgRect({ left: r.left, top: r.top, width: r.width, height: r.height });
             pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
             onDirty?.();
           }
           return;
@@ -1069,6 +1119,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             setImgMixer(next);
             img.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
             pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
             onDirty?.();
           }
           return;
@@ -1205,6 +1256,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           saveSelection();
           detectSelectionFormat();
           pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
           refreshHeadingsAndStats();
           onDirty?.();
       }
@@ -1234,6 +1286,31 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
     const p = Math.max(1, Math.min(wordStats.pages, targetPage));
     setCurrentPage(p);
     scrollWrapRef.current?.scrollTo({ top: (p - 1) * pageMinHeight, behavior: 'smooth' });
+  };
+
+  const insertPageBreak = () => {
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    document.execCommand(
+      'insertHTML',
+      false,
+      '<div class="cusc-page-break" data-page-break="true" contenteditable="false" style="height:2px;margin:8px 0;border:none;border-top:1px dashed #cbd5e1;page-break-after:always;break-after:page;"></div><p><br></p>'
+    );
+    refreshHeadingsAndStats();
+    onDirty?.();
+    pushHistory();
+  };
+
+  const getHeaderForPage = (pageNum: number) => (repeatHF ? headerText : sectionHeaders[pageNum] ?? '');
+  const setHeaderForPage = (pageNum: number, val: string) => {
+    if (repeatHF) setHeaderText(val);
+    else setSectionHeaders((prev) => ({ ...prev, [pageNum]: val }));
+  };
+  const getFooterForPage = (pageNum: number) => (repeatHF ? footerText : sectionFooters[pageNum] ?? '');
+  const setFooterForPage = (pageNum: number, val: string) => {
+    if (repeatHF) setFooterText(val);
+    else setSectionFooters((prev) => ({ ...prev, [pageNum]: val }));
   };
 
   return (
@@ -1326,7 +1403,67 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
           </div>
         )}
 
-        <div ref={scrollWrapRef} className="cusc-word-scroll" style={{ background: isReadMode ? '#2b2b2b' : undefined }}>
+        <div ref={scrollWrapRef} className="cusc-word-scroll" style={{ background: isReadMode ? '#2b2b2b' : undefined, gap: 10 }}>
+          {settings.showRuler && !isReadMode && settings.viewMode !== 'web' && (
+            <div
+              className="cusc-word-vruler"
+              style={{
+                width: 22,
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                background: '#f5f5f5',
+                border: '1px solid #d9d9d9',
+                borderRadius: 2,
+                userSelect: 'none',
+                overflow: 'hidden',
+                transform: `scale(${settings.zoom / 100})`,
+                transformOrigin: 'top right',
+              }}
+            >
+              {Array.from({ length: wordStats.pages }, (_, idx) => {
+                const marginH = settings.margins === 'narrow' ? 36 : settings.margins === 'moderate' ? 56 : 72;
+                const bodyH = Math.max(60, pageMinHeight - marginH * 2);
+                const cmCount = Math.floor(pageMinHeight / 38);
+                return (
+                  <div
+                    key={`vruler-${idx}`}
+                    style={{
+                      height: pageMinHeight,
+                      position: 'relative',
+                      borderBottom: idx < wordStats.pages - 1 ? '2px solid #cbd5e1' : 'none',
+                      display: 'flex',
+                      flexDirection: 'column',
+                    }}
+                  >
+                    <div style={{ height: marginH, background: '#e2e8f0', borderBottom: '1px solid #cbd5e1' }} />
+                    <div style={{ height: bodyH, background: '#ffffff', position: 'relative' }} />
+                    <div style={{ height: marginH, background: '#e2e8f0', borderTop: '1px solid #cbd5e1' }} />
+                    {Array.from({ length: cmCount }, (__, cmIdx) => (
+                      <div
+                        key={cmIdx}
+                        style={{
+                          position: 'absolute',
+                          top: cmIdx * 38,
+                          left: 0,
+                          right: 0,
+                          height: 12,
+                          borderTop: '1px solid #94a3b8',
+                          fontSize: 8.5,
+                          color: '#64748b',
+                          textAlign: 'center',
+                          lineHeight: '11px',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {cmIdx > 0 ? cmIdx : ''}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div
             className={`cusc-word-page-wrap ${settings.viewMode === 'web' ? 'view-web' : ''}`}
             onDoubleClick={(e) => {
@@ -1365,6 +1502,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 const numLabel = hideOnFirst ? '' : formatPageNum(pageNum, wordStats.pages);
                 const pageTop = idx * pageMinHeight;
                 const sheetBg = isReadMode ? '#fdf8ee' : settings.pageColor;
+                const pageHeaderVal = getHeaderForPage(pageNum);
+                const pageFooterVal = getFooterForPage(pageNum);
                 return (
                   <React.Fragment key={`pg-chrome-${pageNum}`}>
                     {/* Opaque Header Zone */}
@@ -1412,16 +1551,16 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                             letterSpacing: 0.2,
                           }}
                         >
-                          {lang === 'vi' ? 'Đầu trang (Header)' : 'Header'}
+                          {lang === 'vi' ? `Đầu trang · Trang ${pageNum}` : `Header · Page ${pageNum}`}
                         </span>
                       )}
                       {editingHF === 'header' && pageNum === editingHFPage ? (
-                        <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 4 }}>
                           <input
                             autoFocus
-                            value={headerText}
+                            value={pageHeaderVal}
                             placeholder={lang === 'vi' ? 'Nhập nội dung đầu trang...' : 'Type header text...'}
-                            onChange={(e) => setHeaderText(e.target.value)}
+                            onChange={(e) => setHeaderForPage(pageNum, e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === 'Escape' || e.key === 'Enter') {
                                 e.preventDefault();
@@ -1431,6 +1570,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                             }}
                             style={{
                               flex: 1,
+                              minWidth: 100,
                               border: 'none',
                               outline: 'none',
                               background: 'transparent',
@@ -1442,7 +1582,40 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                           <button
                             type="button"
                             className="cusc-footer-pill"
-                            style={{ fontSize: 10, padding: '1px 6px' }}
+                            style={{ fontSize: 10, padding: '1px 5px' }}
+                            onClick={() => setHeaderForPage(pageNum, pageHeaderVal ? `${pageHeaderVal} · ${docTitle}` : docTitle)}
+                            title={lang === 'vi' ? 'Chèn tiêu đề tài liệu' : 'Insert Document Title'}
+                          >
+                            + {lang === 'vi' ? 'Tiêu đề' : 'Title'}
+                          </button>
+                          <button
+                            type="button"
+                            className={`cusc-footer-pill ${settings.pageNumberFormat !== 'none' ? 'active' : ''}`}
+                            style={{ fontSize: 10, padding: '1px 5px' }}
+                            onClick={() =>
+                              setSettings((s) => ({
+                                ...s,
+                                pageNumberPosition: 'top-right',
+                                pageNumberFormat: s.pageNumberFormat === 'none' ? 'page_x_of_y' : s.pageNumberFormat === 'page_x_of_y' ? 'number' : 'none',
+                              }))
+                            }
+                            title={lang === 'vi' ? 'Chèn / Đổi số trang ở Đầu trang' : 'Insert / Toggle Page Number'}
+                          >
+                            # {lang === 'vi' ? 'Số trang' : 'Page #'}
+                          </button>
+                          <button
+                            type="button"
+                            className={`cusc-footer-pill ${repeatHF ? 'active' : ''}`}
+                            style={{ fontSize: 10, padding: '1px 5px' }}
+                            onClick={() => setRepeatHF((v) => !v)}
+                            title={lang === 'vi' ? 'Lặp lại cho mọi trang hoặc chỉ trang/section này' : 'Repeat on all pages or this section only'}
+                          >
+                            {repeatHF ? (lang === 'vi' ? '🔁 Lặp lại' : '🔁 Repeat') : (lang === 'vi' ? '📄 Theo trang' : '📄 Per Page')}
+                          </button>
+                          <button
+                            type="button"
+                            className="cusc-footer-pill"
+                            style={{ fontSize: 10, padding: '1px 5px' }}
                             onClick={() => setShowHeaderFooterModal(true)}
                             title={lang === 'vi' ? 'Tùy chọn Header/Footer' : 'Header & Footer Options'}
                           >
@@ -1451,7 +1624,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                           <button
                             type="button"
                             className="cusc-footer-pill active"
-                            style={{ fontSize: 10, padding: '1px 7px' }}
+                            style={{ fontSize: 10, padding: '1px 6px' }}
                             onClick={() => {
                               setEditingHF('none');
                               setTimeout(() => editorRef.current?.focus(), 0);
@@ -1464,7 +1637,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       ) : (
                         <>
                           {settings.showHeaderFooter && !hideOnFirst && (
-                            <span style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{headerText}</span>
+                            <span style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{pageHeaderVal}</span>
                           )}
                           {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'top-right' && numLabel && (
                             <strong style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{numLabel}</strong>
@@ -1525,16 +1698,16 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                             letterSpacing: 0.2,
                           }}
                         >
-                          {lang === 'vi' ? 'Chân trang (Footer)' : 'Footer'}
+                          {lang === 'vi' ? `Chân trang · Trang ${pageNum}` : `Footer · Page ${pageNum}`}
                         </span>
                       )}
                       {editingHF === 'footer' && pageNum === editingHFPage ? (
-                        <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 4 }}>
                           <input
                             autoFocus
-                            value={footerText}
+                            value={pageFooterVal}
                             placeholder={lang === 'vi' ? 'Nhập nội dung chân trang...' : 'Type footer text...'}
-                            onChange={(e) => setFooterText(e.target.value)}
+                            onChange={(e) => setFooterForPage(pageNum, e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === 'Escape' || e.key === 'Enter') {
                                 e.preventDefault();
@@ -1544,6 +1717,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                             }}
                             style={{
                               flex: 1,
+                              minWidth: 100,
                               border: 'none',
                               outline: 'none',
                               background: 'transparent',
@@ -1554,22 +1728,41 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                           />
                           <button
                             type="button"
+                            className="cusc-footer-pill"
+                            style={{ fontSize: 10, padding: '1px 5px' }}
+                            onClick={() => setFooterForPage(pageNum, pageFooterVal ? `${pageFooterVal} · ${docTitle}` : docTitle)}
+                            title={lang === 'vi' ? 'Chèn tiêu đề tài liệu' : 'Insert Document Title'}
+                          >
+                            + {lang === 'vi' ? 'Tiêu đề' : 'Title'}
+                          </button>
+                          <button
+                            type="button"
                             className={`cusc-footer-pill ${settings.pageNumberFormat !== 'none' ? 'active' : ''}`}
-                            style={{ fontSize: 10, padding: '1px 6px' }}
+                            style={{ fontSize: 10, padding: '1px 5px' }}
                             onClick={() =>
                               setSettings((s) => ({
                                 ...s,
-                                pageNumberFormat: s.pageNumberFormat === 'none' ? 'page_x_of_y' : 'none',
+                                pageNumberPosition: s.pageNumberPosition === 'top-right' ? 'bottom-right' : s.pageNumberPosition,
+                                pageNumberFormat: s.pageNumberFormat === 'none' ? 'page_x_of_y' : s.pageNumberFormat === 'page_x_of_y' ? 'number' : 'none',
                               }))
                             }
-                            title={lang === 'vi' ? 'Bật/Tắt số trang trong Footer' : 'Toggle Page Number in Footer'}
+                            title={lang === 'vi' ? 'Chèn / Đổi số trang ở Footer' : 'Insert / Toggle Page Number in Footer'}
                           >
                             # {lang === 'vi' ? 'Số trang' : 'Page #'}
                           </button>
                           <button
                             type="button"
+                            className={`cusc-footer-pill ${repeatHF ? 'active' : ''}`}
+                            style={{ fontSize: 10, padding: '1px 5px' }}
+                            onClick={() => setRepeatHF((v) => !v)}
+                            title={lang === 'vi' ? 'Lặp lại cho mọi trang hoặc chỉ trang/section này' : 'Repeat on all pages or this section only'}
+                          >
+                            {repeatHF ? (lang === 'vi' ? '🔁 Lặp lại' : '🔁 Repeat') : (lang === 'vi' ? '📄 Theo trang' : '📄 Per Page')}
+                          </button>
+                          <button
+                            type="button"
                             className="cusc-footer-pill"
-                            style={{ fontSize: 10, padding: '1px 6px' }}
+                            style={{ fontSize: 10, padding: '1px 5px' }}
                             onClick={() => setShowHeaderFooterModal(true)}
                             title={lang === 'vi' ? 'Tùy chọn Header/Footer' : 'Header & Footer Options'}
                           >
@@ -1578,7 +1771,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                           <button
                             type="button"
                             className="cusc-footer-pill active"
-                            style={{ fontSize: 10, padding: '1px 7px' }}
+                            style={{ fontSize: 10, padding: '1px 6px' }}
                             onClick={() => {
                               setEditingHF('none');
                               setTimeout(() => editorRef.current?.focus(), 0);
@@ -1591,7 +1784,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       ) : (
                         <>
                           {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition === 'bottom-right' && (
-                            <span style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{footerText}</span>
+                            <span style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{pageFooterVal}</span>
                           )}
                           {settings.showHeaderFooter && !hideOnFirst && settings.pageNumberPosition !== 'top-right' && numLabel && (
                             <strong style={{ opacity: editingHF !== 'none' ? 1 : 0.72 }}>{numLabel}</strong>
@@ -1654,6 +1847,9 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
                   e.preventDefault();
                   performRedo();
+                } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  insertPageBreak();
                 }
               }}
               onKeyUp={() => {
@@ -1736,11 +1932,8 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             <button className="cusc-footer-pill" title="Next Page" onClick={() => jumpToPage(currentPage + 1)}>▶</button>
             <button
               className="cusc-footer-pill"
-              onClick={() => {
-                editorRef.current?.focus();
-                document.execCommand('insertHTML', false, '<hr style="border:none;border-top:2px dashed #185abd;margin:24px 0;page-break-after:always;" /><p>Trang mới...</p>');
-                refreshHeadingsAndStats();
-              }}
+              title={lang === 'vi' ? 'Ngắt trang mới (Ctrl+Enter)' : 'Insert Page Break (Ctrl+Enter)'}
+              onClick={insertPageBreak}
             >
               + {lang === 'vi' ? 'Thêm trang' : 'New Page'}
             </button>
@@ -1807,6 +2000,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   window.removeEventListener('mousemove', onMove);
                   window.removeEventListener('mouseup', onUp);
                   pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
                   onDirty?.();
                 };
                 window.addEventListener('mousemove', onMove);
@@ -1854,6 +2048,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                   window.removeEventListener('mousemove', onMove);
                   window.removeEventListener('mouseup', onUp);
                   pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
                   onDirty?.();
                 };
                 window.addEventListener('mousemove', onMove);
@@ -1881,6 +2076,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
               activeImgRef.current.style.transform = `rotate(${next}deg)`;
               syncImgOverlay();
               pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
             }
           }}>↻ 90°</button>
           <button className="cusc-btn compact" style={{ color: '#c43e1c' }} onClick={() => {
@@ -1891,6 +2087,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
             setShowCropBar(false);
             setShowMixer(false);
             pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
             onContextChange?.('none');
           }}>🗑</button>
         </div>
@@ -1923,6 +2120,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       activeImgRef.current.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
                     }
                     pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
                   }}
                 >
                   −
@@ -1954,6 +2152,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                       activeImgRef.current.style.filter = `brightness(${100 + next.brightness}%) contrast(${100 + next.contrast}%) saturate(${100 + next.saturate}%)`;
                     }
                     pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
                   }}
                 >
                   +
@@ -1968,6 +2167,7 @@ export const WordEditor = React.forwardRef<WordEditorHandle, WordEditorProps>(
                 setImgMixer({ brightness: 0, contrast: 0, saturate: 0 });
                 if (activeImgRef.current) activeImgRef.current.style.filter = '';
                 pushHistory();
+      window.setTimeout(() => refreshHeadingsAndStats(), 60);
               }}
             >
               Reset (0)
